@@ -57,11 +57,15 @@ namespace NewYearHustle
         internal const int Rows = 5;
         internal const int SlotCount = Columns * Rows;
         internal const int MaxEnergy = 6;
+        internal const int MaxMood = 6;
         internal const int MaxOverdue = 3;
         internal const int DrawMinutes = 10;
         internal const int MergeMinutes = 30;
+        internal const int MergeCost = 1;
+        internal const int HintMoodCost = 1;
         internal const int BreakMinutes = 45;
         internal const int BreakEnergy = 3;
+        internal const int BreakMood = 3;
         internal const int GeneratorCount = 3;
 
         private static readonly Item[][] Supplies =
@@ -93,6 +97,8 @@ namespace NewYearHustle
         internal ShiftPhase Phase { get; private set; }
         internal int Minute { get; private set; } = 9 * 60;
         internal int Energy { get; private set; } = MaxEnergy;
+        internal int Mood { get; private set; } = MaxMood;
+        internal bool CanRequestHint => Phase == ShiftPhase.Playing && Mood >= HintMoodCost;
         internal int Occupied { get; private set; }
         internal int Delivered { get; private set; }
         internal int Overdue { get; private set; }
@@ -152,6 +158,15 @@ namespace NewYearHustle
             return $"На доске появился предмет «{Name(item)}».";
         }
 
+        internal bool TrySpendMoodOnHint()
+        {
+            if (!CanRequestHint)
+                return false;
+
+            Mood -= HintMoodCost;
+            return true;
+        }
+
         internal string MoveOrMerge(int from, int to)
         {
             if (Phase != ShiftPhase.Playing || from == to || board[from] == Item.Empty)
@@ -172,6 +187,13 @@ namespace NewYearHustle
                     || first == recipe.Second && second == recipe.First;
                 if (!matches)
                     continue;
+
+                if (Mood > 0)
+                    Mood -= MergeCost;
+                else if (Energy >= MergeCost)
+                    Energy -= MergeCost;
+                else
+                    return "Настроение и энергия закончились. Возьми перерыв.";
 
                 board[from] = Item.Empty;
                 board[to] = recipe.Product;
@@ -219,12 +241,14 @@ namespace NewYearHustle
             if (Phase != ShiftPhase.Playing)
                 return "Смена завершена.";
 
-            int recovered = Math.Min(BreakEnergy, MaxEnergy - Energy);
-            Energy += recovered;
+            int energyRecovered = Math.Min(BreakEnergy, MaxEnergy - Energy);
+            int moodRecovered = Math.Min(BreakMood, MaxMood - Mood);
+            Energy += energyRecovered;
+            Mood += moodRecovered;
             Advance(BreakMinutes);
-            return recovered > 0
-                ? $"Перерыв занял {BreakMinutes} мин. Энергия +{recovered}."
-                : $"Прошло {BreakMinutes} мин. Энергия уже полная.";
+            return energyRecovered > 0 || moodRecovered > 0
+                ? $"Перерыв занял {BreakMinutes} мин. Энергия +{energyRecovered}, настроение +{moodRecovered}."
+                : $"Прошло {BreakMinutes} мин. Энергия и настроение уже на максимуме.";
         }
 
         private void Advance(int minutes)

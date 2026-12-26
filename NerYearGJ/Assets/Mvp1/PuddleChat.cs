@@ -22,7 +22,8 @@ namespace NewYearHustle
         {
             Conversation,
             TaskPicker,
-            Help
+            Help,
+            NoMood
         }
 
         private sealed class Colleague
@@ -394,6 +395,12 @@ namespace NewYearHustle
                 return;
             }
 
+            if (!shift.CanRequestHint)
+            {
+                ShowNoMood();
+                return;
+            }
+
             pageBeforePicker = page;
             page = Page.TaskPicker;
             Render();
@@ -410,11 +417,24 @@ namespace NewYearHustle
             if (item == Item.Empty)
                 return;
 
+            if (!shift.TrySpendMoodOnHint())
+            {
+                ShowNoMood();
+                return;
+            }
+
             task.UseSecondIngredient = !task.UseSecondIngredient;
             colleague.HelpedOrder = order;
             colleague.LastHint = item;
             colleague.GaveHelp = true;
             page = Page.Help;
+            Render();
+            changed();
+        }
+
+        private void ShowNoMood()
+        {
+            page = Page.NoMood;
             Render();
         }
 
@@ -450,7 +470,12 @@ namespace NewYearHustle
 
             if (page == Page.TaskPicker)
             {
-                context.text = "Выбери незавершённую задачу";
+                context.text = $"Выбери задачу · настроение -{Shift.HintMoodCost}";
+            }
+            else if (page == Page.NoMood)
+            {
+                context.text = "Помощь с задачей";
+                message.text = "Для подсказки нужно настроение. Возьми перерыв.";
             }
             else if (page == Page.Help)
             {

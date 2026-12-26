@@ -29,9 +29,11 @@ namespace NewYearHustle
         private readonly TextMeshProUGUI[] tabLabels = new TextMeshProUGUI[ProgramCount];
         private readonly TextMeshProUGUI[] launcherLabels = new TextMeshProUGUI[ProgramCount];
         private readonly UnityEngine.UI.Image[] energyBars = new UnityEngine.UI.Image[Shift.MaxEnergy];
+        private readonly UnityEngine.UI.Image[] moodBars = new UnityEngine.UI.Image[Shift.MaxMood];
         private readonly UnityEngine.UI.Image startFace;
         private readonly RectTransform launcher;
         private readonly TextMeshProUGUI energy;
+        private readonly TextMeshProUGUI mood;
         private readonly TextMeshProUGUI clock;
         private readonly TextMeshProUGUI overdue;
 
@@ -58,29 +60,26 @@ namespace NewYearHustle
                 tabs[i] = tab;
             }
 
-            var cheat = DesktopUi.Box(bar, "Break", 730, 10, 168, 40);
+            var cheat = DesktopUi.Box(bar, "Break", 586, 10, 182, 40);
             ui.Button(cheat, Palette.Gold, takeBreak, out _);
-            ui.Label(cheat, "Caption", "Перерыв", new Rect(10, 2, 148, 20), 15, Palette.Ink, true);
-            ui.Label(cheat, "Cost", $"+{Shift.BreakEnergy} энергии · {Shift.BreakMinutes} мин",
-                new Rect(10, 21, 148, 15), 12, Palette.Ink);
+            ui.Label(cheat, "Caption", $"Перерыв · {Shift.BreakMinutes} мин", new Rect(10, 2, 162, 20), 15, Palette.Ink, true);
+            ui.Label(cheat, "Cost", $"Энергия +{Shift.BreakEnergy} · Настроение +{Shift.BreakMood}",
+                new Rect(10, 21, 162, 15), 11, Palette.Ink);
 
-            var tray = DesktopUi.Box(bar, "Tray", 908, 9, 360, 42);
+            var tray = DesktopUi.Box(bar, "Tray", 778, 9, 490, 42);
             ui.Frame(tray, Palette.Empty, inset: true);
-            ui.Label(tray, "OverdueCaption", "Просрочки", new Rect(9, 3, 85, 16), 11, Palette.Muted);
-            overdue = ui.Label(tray, "Overdue", "", new Rect(9, 19, 85, 18), 15, Palette.Ink, true);
-            ui.Panel(DesktopUi.Box(tray, "OverdueDivider", 98, 6, 1, 30), Palette.Line);
+            ui.Label(tray, "OverdueCaption", "Просрочки", new Rect(9, 3, 75, 16), 11, Palette.Muted);
+            overdue = ui.Label(tray, "Overdue", "", new Rect(9, 19, 75, 18), 15, Palette.Ink, true);
+            ui.Panel(DesktopUi.Box(tray, "OverdueDivider", 87, 6, 1, 30), Palette.Line);
 
-            energy = ui.Label(tray, "Energy", "", new Rect(108, 3, 140, 17), 13, Palette.Ink, true);
-            for (int i = 0; i < energyBars.Length; i++)
-            {
-                var cell = DesktopUi.Box(tray, "EnergyUnit", 108 + i * 22, 24, 18, 9);
-                energyBars[i] = ui.Panel(cell, Palette.PineLight);
-            }
+            energy = BuildMeter(ui, tray, "Energy", 98, energyBars);
+            ui.Panel(DesktopUi.Box(tray, "MoodDivider", 230, 6, 1, 30), Palette.Line);
+            mood = BuildMeter(ui, tray, "Mood", 241, moodBars);
 
-            ui.Panel(DesktopUi.Box(tray, "ClockDivider", 250, 6, 1, 30), Palette.Line);
-            ui.Label(tray, "Date", "30 декабря", new Rect(260, 2, 91, 16), 11, Palette.Muted,
+            ui.Panel(DesktopUi.Box(tray, "ClockDivider", 380, 6, 1, 30), Palette.Line);
+            ui.Label(tray, "Date", "30 декабря", new Rect(390, 2, 91, 16), 11, Palette.Muted,
                 alignment: TextAlignmentOptions.MidlineRight);
-            clock = ui.Label(tray, "Clock", "", new Rect(260, 17, 91, 22), 19, Palette.Ink, true,
+            clock = ui.Label(tray, "Clock", "", new Rect(390, 17, 91, 22), 19, Palette.Ink, true,
                 TextAlignmentOptions.MidlineRight);
 
             launcher = DesktopUi.Box(root, "StartMenu", 0, 0, root.sizeDelta.x, root.sizeDelta.y);
@@ -102,6 +101,25 @@ namespace NewYearHustle
             }
 
             SetLauncher(false);
+        }
+
+        private static TextMeshProUGUI BuildMeter(DesktopUi ui, RectTransform tray, string name,
+            float x, UnityEngine.UI.Image[] units)
+        {
+            for (int i = 0; i < units.Length; i++)
+            {
+                var cell = DesktopUi.Box(tray, name + "Unit", x + i * 21, 24, 17, 9);
+                units[i] = ui.Panel(cell, Palette.Line);
+            }
+
+            return ui.Label(tray, name, "", new Rect(x, 3, 132, 17), 13, Palette.Ink, true);
+        }
+
+        private static void RenderMeter(TextMeshProUGUI label, string name, int value, UnityEngine.UI.Image[] units, Color fill)
+        {
+            label.text = $"{name} {value} / {units.Length}";
+            for (int i = 0; i < units.Length; i++)
+                units[i].color = i < value ? fill : Palette.Line;
         }
 
         internal static string TitleFor(WindowId window) => window switch
@@ -181,11 +199,10 @@ namespace NewYearHustle
         internal void RenderTray(Shift shift)
         {
             clock.text = Shift.Clock(shift.Minute);
-            energy.text = $"Энергия {shift.Energy} / {Shift.MaxEnergy}";
+            RenderMeter(energy, "Энергия", shift.Energy, energyBars, Palette.PineLight);
+            RenderMeter(mood, "Настроение", shift.Mood, moodBars, Palette.Gold);
             overdue.text = $"{shift.Overdue} / {Shift.MaxOverdue}";
             overdue.color = shift.Overdue > 0 ? Palette.Warning : Palette.Ink;
-            for (int i = 0; i < energyBars.Length; i++)
-                energyBars[i].color = i < shift.Energy ? Palette.PineLight : Palette.Line;
         }
     }
 }

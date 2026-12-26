@@ -52,6 +52,7 @@ namespace NewYearHustle
         private TextMeshProUGUI overlayMessage;
         private TextMeshProUGUI overlayButton;
         private TextMeshProUGUI occupancy;
+        private TextMeshProUGUI mergeCost;
         private TextMeshProUGUI feedback;
         private WindowId focusedWindow;
         private int selected = -1;
@@ -189,7 +190,7 @@ namespace NewYearHustle
             ui.Button(trash, Palette.Empty, ClickTrash, out _);
             ui.Label(trash, "Caption", "Корзина", new Rect(8, 3, 120, 28), 16, Palette.Ink, true,
                 TextAlignmentOptions.Center);
-            ui.Label(board, "MergeCost", $"Мерж · {Shift.MergeMinutes} мин", new Rect(613, WorkHeight - 44, 185, 34),
+            mergeCost = ui.Label(board, "MergeCost", "", new Rect(408, WorkHeight - 44, 390, 34),
                 14, Palette.Muted, alignment: TextAlignmentOptions.MidlineRight);
         }
 
@@ -206,7 +207,7 @@ namespace NewYearHustle
         private void BuildPuddle()
         {
             RectTransform content = BuildWindow(WindowId.Puddle, new Rect(722, 112, 536, 470));
-            chat = new PuddleChat(content, ui, RefreshWindows);
+            chat = new PuddleChat(content, ui, Refresh);
             chat.Reset();
         }
 
@@ -659,6 +660,8 @@ namespace NewYearHustle
             RefreshWindows();
             taskbar.RenderTray(shift);
             occupancy.text = $"Занято {shift.Occupied} / {Shift.SlotCount}";
+            string mergeResource = shift.Mood > 0 ? "Настроение" : "Энергия";
+            mergeCost.text = $"Мерж · {mergeResource} -{Shift.MergeCost} · {Shift.MergeMinutes} мин";
 
             bool canDraw = shift.Phase == ShiftPhase.Playing && shift.Energy > 0 && shift.Occupied < Shift.SlotCount;
             for (int i = 0; i < supplyNames.Length; i++)
