@@ -46,6 +46,8 @@ namespace NewYearHustle
         private Item hoveredItem;
         private float tooltipAt;
         private RectTransform overlay;
+        private RectTransform overlayCompleted;
+        private bool reviewingOrders;
         private TextMeshProUGUI overlayTitle;
         private TextMeshProUGUI overlayMessage;
         private TextMeshProUGUI overlayButton;
@@ -194,11 +196,11 @@ namespace NewYearHustle
         private void BuildOrders()
         {
             RectTransform pane = BuildWindow(WindowId.Orders, new Rect(824, 0, 456, WorkHeight));
-            nasana = new NasanaOrders(pane, ui, () =>
+            nasana = new NasanaOrders(pane, ui, itemArt, () =>
             {
                 FocusWindow(WindowId.Orders);
                 Refresh();
-            }, SubmitSelectedItem);
+            }, SubmitSelectedItem, ReturnToShiftResults);
         }
 
         private void BuildPuddle()
@@ -383,17 +385,35 @@ namespace NewYearHustle
             ui.Button(start, Palette.Gold, StartShift, out _);
             overlayButton = ui.Label(start, "Caption", "", new Rect(8, 4, 224, 48), 20, Palette.Ink,
                 true, TextAlignmentOptions.Center);
+            overlayCompleted = DesktopUi.Box(dialog, "CompletedOrders", 286, 246, 240, 56);
+            ui.Button(overlayCompleted, Palette.People, ReviewCompletedOrders, out _);
+            ui.Label(overlayCompleted, "Caption", "Выполненные задачи", new Rect(8, 4, 224, 48), 18, Palette.Ink,
+                true, TextAlignmentOptions.Center);
         }
 
         private void StartShift()
         {
             shift = new Shift();
             shift.Begin();
+            reviewingOrders = false;
             nasana.Reset();
             ClearHeldItem();
             chat.Reset();
             ResetWindows();
             RefreshWithChat("Открой Nasana с рабочего стола, чтобы увидеть заказы. Для мержа перетащи один предмет на другой.");
+        }
+
+        private void ReviewCompletedOrders()
+        {
+            reviewingOrders = true;
+            nasana.SelectTab(completed: true);
+            ChangeWindow(WindowId.Orders, WindowState.Open);
+        }
+
+        private void ReturnToShiftResults()
+        {
+            reviewingOrders = false;
+            RenderOverlay();
         }
 
         private void ResetWindows()
@@ -438,6 +458,9 @@ namespace NewYearHustle
             }
             else
             {
+                if (window == WindowId.Orders)
+                    reviewingOrders = false;
+
                 if (window == WindowId.Board)
                 {
                     ClearHeldItem();
@@ -653,7 +676,8 @@ namespace NewYearHustle
 
         private void RenderOverlay()
         {
-            overlay.gameObject.SetActive(shift.Phase != ShiftPhase.Playing);
+            overlay.gameObject.SetActive(shift.Phase != ShiftPhase.Playing && !reviewingOrders);
+            overlayCompleted.gameObject.SetActive(shift.Delivered > 0);
             switch (shift.Phase)
             {
                 case ShiftPhase.Ready:

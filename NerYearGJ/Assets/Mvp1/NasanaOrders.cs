@@ -7,7 +7,7 @@ namespace NewYearHustle
     internal sealed class NasanaOrders
     {
         private const int ListWidth = 432;
-        private const int ListHeight = 496;
+        private const int ListHeight = 462;
         private const int ViewWidth = 408;
         private const int RowWidth = ViewWidth - 8;
         private const int InnerWidth = RowWidth - 4;
@@ -18,15 +18,25 @@ namespace NewYearHustle
 
         private readonly OrderRow[] rows = new OrderRow[Shift.OrderCount];
         private readonly Action changed;
+        private readonly ItemArt itemArt;
         private readonly UnityEngine.UI.ScrollRect scroll;
         private readonly UnityEngine.UI.Scrollbar scrollbar;
         private readonly TextMeshProUGUI deliveryCount;
+        private readonly TextMeshProUGUI emptyList;
+        private readonly GameObject lossCondition;
+        private readonly GameObject returnToResults;
+        private readonly (UnityEngine.UI.Image Face, TextMeshProUGUI Caption) currentTab;
+        private readonly (UnityEngine.UI.Image Face, TextMeshProUGUI Caption) completedTab;
         private readonly RectTransform details;
         private readonly TextMeshProUGUI description;
+        private readonly RectTransform delivery;
+        private readonly UnityEngine.UI.Image deliveredIcon;
+        private readonly TextMeshProUGUI deliveredName;
         private readonly RectTransform hintGuide;
         private readonly RectTransform dropHint;
         private readonly UnityEngine.UI.Button submitButton;
         private int expandedOrder = -1;
+        private bool showCompleted;
         private bool layoutDirty = true;
 
         private sealed class OrderRow
@@ -49,16 +59,25 @@ namespace NewYearHustle
             }
         }
 
-        internal NasanaOrders(RectTransform pane, DesktopUi ui, Action changed, Action<int> submit)
+        internal NasanaOrders(RectTransform pane, DesktopUi ui, ItemArt itemArt, Action changed, Action<int> submit, Action showResults)
         {
             this.changed = changed;
+            this.itemArt = itemArt;
             ui.Label(pane, "Heading", "Мои задачи", new Rect(13, 39, 200, 30), 20, Palette.Ink, true);
             deliveryCount = ui.Label(pane, "Completed", "", new Rect(286, 42, 156, 25), 14, Palette.Muted,
                 alignment: TextAlignmentOptions.MidlineRight);
-            ui.Label(pane, "LossCondition", "Третья просрочка завершает смену.",
-                new Rect(13, 578, 429, 25), 14, Palette.Warning, true);
+            lossCondition = ui.Label(pane, "LossCondition", "Третья просрочка завершает смену.",
+                new Rect(13, 578, 429, 25), 14, Palette.Warning, true).gameObject;
+            var results = DesktopUi.Box(pane, "ReturnToResults", 12, 576, 152, 32);
+            ui.Button(results, Palette.People, showResults, out _);
+            ui.Label(results, "Caption", "К итогам смены", new Rect(4, 2, 144, 28), 14,
+                Palette.Ink, true, TextAlignmentOptions.Center);
+            returnToResults = results.gameObject;
 
-            var list = DesktopUi.Box(pane, "TaskList", 12, 75, ListWidth, ListHeight);
+            var tabs = DesktopUi.Box(pane, "Tabs", 12, 73, ListWidth, 32);
+            currentTab = BuildTab(tabs, ui, "Current", "Текущие", 0, completed: false);
+            completedTab = BuildTab(tabs, ui, "Completed", "Выполненные", 140, completed: true);
+            var list = DesktopUi.Box(pane, "TaskList", 12, 109, ListWidth, ListHeight);
             ui.Frame(list, Palette.Empty, inset: true);
             var viewport = DesktopUi.Box(list, "Viewport", 2, 2, ViewWidth, ListHeight - 4);
             ui.Panel(viewport, Palette.Empty, input: true);
@@ -92,9 +111,19 @@ namespace NewYearHustle
             for (int i = 0; i < rows.Length; i++)
                 rows[i] = BuildRow(content, ui, i);
 
+            emptyList = ui.Label(viewport, "Empty", "", new Rect(18, 19, ViewWidth - 36, 27), 15,
+                Palette.Muted, alignment: TextAlignmentOptions.Center);
             details = DesktopUi.Box(viewport, "ExpandedTask", 0, 0, InnerWidth, 0);
             ui.Panel(details, Palette.Paper);
             ui.Panel(DesktopUi.Box(details, "Divider", 10, 0, InnerWidth - 20, 1), Palette.Line);
+            delivery = DesktopUi.Box(details, "Delivery", 12, DescriptionTop, DescriptionWidth, 52);
+            ui.Frame(delivery, Palette.Empty, inset: true);
+            var itemTile = DesktopUi.Box(delivery, "ItemTile", 8, 8, 36, 36);
+            ui.Frame(itemTile, Palette.Product, inset: true);
+            deliveredIcon = ui.Panel(DesktopUi.Box(itemTile, "Icon", 4, 4, 28, 28), Color.white);
+            ui.Label(delivery, "Label", "Сданный предмет", new Rect(54, 6, DescriptionWidth - 64, 17), 13, Palette.Muted);
+            deliveredName = ui.Label(delivery, "ItemName", "", new Rect(54, 23, DescriptionWidth - 64, 22), 16, Palette.Ink, true);
+
             description = ui.Label(details, "Description", "", new Rect(12, DescriptionTop, DescriptionWidth, 0), 16,
                 Palette.Ink, alignment: TextAlignmentOptions.TopLeft);
             description.textWrappingMode = TextWrappingModes.Normal;
@@ -109,6 +138,26 @@ namespace NewYearHustle
             dropHint = ui.Label(details, "DropHint", "Перетащи предмет сюда.",
                 new Rect(126, 0, 258, 32), 14, Palette.Muted).rectTransform;
             details.gameObject.SetActive(false);
+        }
+
+        private (UnityEngine.UI.Image Face, TextMeshProUGUI Caption) BuildTab(RectTransform tabs, DesktopUi ui,
+            string name, string title, float x, bool completed)
+        {
+            var tab = DesktopUi.Box(tabs, name, x, 0, 136, 32);
+            ui.Button(tab, Palette.Desktop, () =>
+            {
+                SelectTab(completed);
+                changed();
+            }, out var face);
+            var caption = ui.Label(tab, "Caption", title, new Rect(4, 2, 128, 28), 15, Palette.Ink,
+                true, TextAlignmentOptions.Center);
+            return (face, caption);
+        }
+
+        private static void RenderTab((UnityEngine.UI.Image Face, TextMeshProUGUI Caption) tab, bool active)
+        {
+            tab.Face.color = active ? Palette.Pine : Palette.Desktop;
+            tab.Caption.color = active ? Palette.White : Palette.Ink;
         }
 
         private static UnityEngine.UI.Scrollbar BuildScrollbar(RectTransform list, DesktopUi ui)
@@ -176,8 +225,20 @@ namespace NewYearHustle
             ui.Panel(DesktopUi.Box(avatar, "Collar", 16, 24, 4, 5), skin);
         }
 
+        internal void SelectTab(bool completed)
+        {
+            if (showCompleted == completed)
+                return;
+
+            showCompleted = completed;
+            expandedOrder = -1;
+            layoutDirty = true;
+            ScrollTo(0);
+        }
+
         internal void Reset()
         {
+            showCompleted = false;
             expandedOrder = -1;
             foreach (OrderRow row in rows)
                 row.Brief.Reset();
@@ -188,11 +249,12 @@ namespace NewYearHustle
 
         internal bool TryFindOrder(Vector2 position, out int index)
         {
-            if (RectTransformUtility.RectangleContainsScreenPoint(scroll.viewport, position))
+            if (!showCompleted && RectTransformUtility.RectangleContainsScreenPoint(scroll.viewport, position))
             {
                 for (int i = 0; i < rows.Length; i++)
                 {
-                    if (RectTransformUtility.RectangleContainsScreenPoint(rows[i].Bounds, position))
+                    RectTransform card = rows[i].Bounds;
+                    if (card.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(card, position))
                     {
                         index = i;
                         return true;
@@ -207,9 +269,31 @@ namespace NewYearHustle
         internal void Render(Shift shift, int selected, int holding)
         {
             deliveryCount.text = $"Сдано {shift.Delivered} / {rows.Length}";
+            bool shiftEnded = shift.Phase == ShiftPhase.Won || shift.Phase == ShiftPhase.Lost;
+            lossCondition.SetActive(!shiftEnded);
+            returnToResults.SetActive(shiftEnded);
+            RenderTab(currentTab, !showCompleted);
+            RenderTab(completedTab, showCompleted);
+
+            int visibleCount = 0;
             for (int i = 0; i < rows.Length; i++)
             {
                 OrderRow row = rows[i];
+                bool visible = (shift.StatusAt(i) == OrderStatus.Delivered) == showCompleted;
+                if (row.Bounds.gameObject.activeSelf != visible)
+                {
+                    row.Bounds.gameObject.SetActive(visible);
+                    layoutDirty = true;
+                }
+
+                if (!visible)
+                {
+                    if (i == expandedOrder)
+                        expandedOrder = -1;
+                    continue;
+                }
+
+                visibleCount++;
                 if (row.Summary.text != row.Brief.Summary)
                 {
                     row.Summary.text = row.Brief.Summary;
@@ -221,16 +305,40 @@ namespace NewYearHustle
                 RenderStatus(row, shift, i, holding, expanded);
             }
 
-            details.gameObject.SetActive(expandedOrder >= 0);
-            if (expandedOrder >= 0)
-            {
-                description.text = rows[expandedOrder].Brief.Description;
-                submitButton.interactable = shift.Phase == ShiftPhase.Playing
-                    && shift.StatusAt(expandedOrder) == OrderStatus.Open && selected >= 0;
-            }
+            emptyList.text = showCompleted ? "Выполненных задач пока нет." : "Текущих задач нет.";
+            emptyList.gameObject.SetActive(visibleCount == 0);
+            RenderDetails(shift, selected);
 
             if (layoutDirty && scroll.isActiveAndEnabled)
                 LayoutRows();
+        }
+
+        private void RenderDetails(Shift shift, int selected)
+        {
+            details.gameObject.SetActive(expandedOrder >= 0);
+            if (expandedOrder < 0)
+                return;
+
+            OrderBrief brief = rows[expandedOrder].Brief;
+            description.text = showCompleted ? brief.OriginalDescription : brief.Description;
+            description.raycastTarget = !showCompleted;
+            hintGuide.gameObject.SetActive(!showCompleted);
+            delivery.gameObject.SetActive(showCompleted);
+            if (showCompleted)
+            {
+                Item item = shift.DeliveredItemAt(expandedOrder);
+                deliveredName.text = Shift.Name(item);
+                itemArt.Render(deliveredIcon, item);
+            }
+
+            bool canSubmit = !showCompleted && shift.Phase == ShiftPhase.Playing && shift.StatusAt(expandedOrder) == OrderStatus.Open;
+            if (submitButton.gameObject.activeSelf != canSubmit)
+            {
+                submitButton.gameObject.SetActive(canSubmit);
+                dropHint.gameObject.SetActive(canSubmit);
+                layoutDirty = true;
+            }
+            submitButton.interactable = canSubmit && selected >= 0;
         }
 
         private static void RenderStatus(OrderRow row, Shift shift, int index, int holding, bool expanded)
@@ -274,7 +382,7 @@ namespace NewYearHustle
 
         private void PinHint(int index)
         {
-            if (expandedOrder < 0 || !rows[expandedOrder].Brief.Pin(index))
+            if (showCompleted || expandedOrder < 0 || !rows[expandedOrder].Brief.Pin(index))
                 return;
 
             OrderRow row = rows[expandedOrder];
@@ -291,6 +399,9 @@ namespace NewYearHustle
             for (int i = 0; i < rows.Length; i++)
             {
                 OrderRow row = rows[i];
+                if (!row.Bounds.gameObject.activeSelf)
+                    continue;
+
                 bool hasSummary = row.Summary.text.Length > 0;
                 float summaryHeight = hasSummary ? MeasureText(row.Summary, TitleWidth) : 0;
                 row.Summary.gameObject.SetActive(hasSummary);
@@ -313,14 +424,25 @@ namespace NewYearHustle
             if (details.parent != row.Bounds)
                 details.SetParent(row.Bounds, false);
 
+            float descriptionTop = showCompleted ? DescriptionTop + delivery.rect.height + 12 : DescriptionTop;
             float descriptionHeight = MeasureText(description, DescriptionWidth);
-            SetHeight(description.rectTransform, descriptionHeight);
-            float guideTop = DescriptionTop + descriptionHeight + 7;
-            hintGuide.anchoredPosition = new Vector2(12, -guideTop);
-            float buttonTop = guideTop + 26;
-            ((RectTransform)submitButton.transform).anchoredPosition = new Vector2(12, -buttonTop);
-            dropHint.anchoredPosition = new Vector2(126, -buttonTop);
-            float height = buttonTop + 43;
+            DesktopUi.Place(description.rectTransform, new Rect(12, descriptionTop, DescriptionWidth, descriptionHeight));
+            float bottom = descriptionTop + descriptionHeight;
+            if (hintGuide.gameObject.activeSelf)
+            {
+                hintGuide.anchoredPosition = new Vector2(12, -(bottom + 7));
+                bottom += 27;
+            }
+
+            if (submitButton.gameObject.activeSelf)
+            {
+                float buttonTop = bottom + 6;
+                ((RectTransform)submitButton.transform).anchoredPosition = new Vector2(12, -buttonTop);
+                dropHint.anchoredPosition = new Vector2(126, -buttonTop);
+                bottom = buttonTop + 32;
+            }
+
+            float height = bottom + 11;
             DesktopUi.Place(details, new Rect(2, 2 + headerHeight, InnerWidth, height));
             return height;
         }

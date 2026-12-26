@@ -88,6 +88,7 @@ namespace NewYearHustle
         private readonly Item[] board = new Item[SlotCount];
         private readonly int[] supplyPositions = new int[GeneratorCount];
         private readonly OrderStatus[] statuses = new OrderStatus[Orders.Length];
+        private readonly Item[] deliveredItems = new Item[Orders.Length];
 
         internal ShiftPhase Phase { get; private set; }
         internal int Minute { get; private set; } = 9 * 60;
@@ -100,6 +101,7 @@ namespace NewYearHustle
 
         internal static Order OrderAt(int index) => Orders[index];
         internal OrderStatus StatusAt(int index) => statuses[index];
+        internal Item DeliveredItemAt(int index) => deliveredItems[index];
         internal Item ItemAt(int index) => board[index];
 
         internal void Begin()
@@ -180,6 +182,7 @@ namespace NewYearHustle
                 return order.ShowDeliveryHint ? $"Для этого заказа нужен предмет «{Name(product)}»."
                     : "Этот предмет не подходит для задачи.";
 
+            deliveredItems[orderIndex] = board[slot];
             board[slot] = Item.Empty;
             Occupied--;
             statuses[orderIndex] = OrderStatus.Delivered;

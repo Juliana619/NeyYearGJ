@@ -12,6 +12,7 @@ namespace NewYearHustle
 
         internal string Title { get; }
         internal string Author { get; }
+        internal string OriginalDescription => description;
         internal string Description { get; private set; }
         internal string Summary { get; private set; }
 
