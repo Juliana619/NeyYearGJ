@@ -406,7 +406,7 @@ namespace NewYearHustle
         private void ReviewCompletedOrders()
         {
             reviewingOrders = true;
-            nasana.SelectTab(completed: true);
+            nasana.ShowCompleted();
             ChangeWindow(WindowId.Orders, WindowState.Open);
         }
 
@@ -569,7 +569,7 @@ namespace NewYearHustle
 
             Vector2 position = eventData.position;
             GameObject target = eventData.pointerCurrentRaycast.gameObject;
-            if (HitsWindow(target, WindowId.Orders) && nasana.TryFindOrder(position, out int order))
+            if (HitsWindow(target, WindowId.Orders) && nasana.TryFindOrder(shift, position, out int order))
             {
                 FocusWindow(WindowId.Orders);
                 Apply(() => shift.Submit(from, order));

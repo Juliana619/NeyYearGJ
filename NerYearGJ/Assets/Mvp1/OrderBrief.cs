@@ -14,7 +14,7 @@ namespace NewYearHustle
         internal string Author { get; }
         internal string OriginalDescription => description;
         internal string Description { get; private set; }
-        internal string Summary { get; private set; }
+        internal int HintCount => hints.Length;
 
         private readonly struct Hint
         {
@@ -69,6 +69,10 @@ namespace NewYearHustle
             _ => throw new ArgumentOutOfRangeException(nameof(item), item, "No brief for this order.")
         };
 
+        internal string HintCaptionAt(int index) => hints[index].Summary;
+
+        internal bool IsPinned(int index) => pinned[index];
+
         internal bool Pin(int index)
         {
             if (index < 0 || index >= hints.Length || pinned[index])
@@ -88,7 +92,6 @@ namespace NewYearHustle
         private void UpdateText()
         {
             var full = new StringBuilder(description.Length);
-            var summary = new StringBuilder();
             int offset = 0;
             for (int i = 0; i < hints.Length; i++)
             {
@@ -100,9 +103,6 @@ namespace NewYearHustle
                 if (pinned[i])
                 {
                     full.Append("<mark=#7CAF6C55>").Append(hint.Excerpt).Append("</mark>");
-                    if (summary.Length > 0)
-                        summary.Append(" · ");
-                    summary.Append(hint.Summary);
                 }
                 else
                 {
@@ -115,7 +115,6 @@ namespace NewYearHustle
 
             full.Append(description, offset, description.Length - offset);
             Description = full.ToString();
-            Summary = summary.ToString();
         }
     }
 }

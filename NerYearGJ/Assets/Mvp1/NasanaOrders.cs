@@ -15,6 +15,18 @@ namespace NewYearHustle
         private const int TitleWidth = InnerWidth - TextLeft - 92;
         private const int DescriptionWidth = InnerWidth - 24;
         private const int DescriptionTop = 13;
+        private const int TagGap = 4;
+        private static readonly Color[] TagColors =
+        {
+            Palette.People, Palette.Phenomenon, Palette.Material, new Color32(228, 218, 234, 255)
+        };
+
+        private enum Tab
+        {
+            Current,
+            Completed,
+            Author
+        }
 
         private readonly OrderRow[] rows = new OrderRow[Shift.OrderCount];
         private readonly Action changed;
@@ -27,6 +39,7 @@ namespace NewYearHustle
         private readonly GameObject returnToResults;
         private readonly (UnityEngine.UI.Image Face, TextMeshProUGUI Caption) currentTab;
         private readonly (UnityEngine.UI.Image Face, TextMeshProUGUI Caption) completedTab;
+        private readonly (UnityEngine.UI.Image Face, TextMeshProUGUI Caption) authorTab;
         private readonly RectTransform details;
         private readonly TextMeshProUGUI description;
         private readonly RectTransform delivery;
@@ -36,7 +49,8 @@ namespace NewYearHustle
         private readonly RectTransform dropHint;
         private readonly UnityEngine.UI.Button submitButton;
         private int expandedOrder = -1;
-        private bool showCompleted;
+        private Tab selectedTab;
+        private string authorFilter;
         private bool layoutDirty = true;
 
         private sealed class OrderRow
@@ -48,7 +62,7 @@ namespace NewYearHustle
             internal RectTransform Divider;
             internal UnityEngine.UI.LayoutElement Layout;
             internal UnityEngine.UI.Image Face;
-            internal TextMeshProUGUI Summary;
+            internal RectTransform Tags;
             internal TextMeshProUGUI Status;
             internal TextMeshProUGUI Toggle;
 
@@ -75,8 +89,9 @@ namespace NewYearHustle
             returnToResults = results.gameObject;
 
             var tabs = DesktopUi.Box(pane, "Tabs", 12, 73, ListWidth, 32);
-            currentTab = BuildTab(tabs, ui, "Current", "Текущие", 0, completed: false);
-            completedTab = BuildTab(tabs, ui, "Completed", "Выполненные", 140, completed: true);
+            currentTab = BuildTab(tabs, ui, Tab.Current, "Текущие", 0, 112);
+            completedTab = BuildTab(tabs, ui, Tab.Completed, "Выполненные", 116, 132);
+            authorTab = BuildTab(tabs, ui, Tab.Author, "", 252, 180);
             var list = DesktopUi.Box(pane, "TaskList", 12, 109, ListWidth, ListHeight);
             ui.Frame(list, Palette.Empty, inset: true);
             var viewport = DesktopUi.Box(list, "Viewport", 2, 2, ViewWidth, ListHeight - 4);
@@ -141,16 +156,17 @@ namespace NewYearHustle
         }
 
         private (UnityEngine.UI.Image Face, TextMeshProUGUI Caption) BuildTab(RectTransform tabs, DesktopUi ui,
-            string name, string title, float x, bool completed)
+            Tab kind, string title, float x, float width)
         {
-            var tab = DesktopUi.Box(tabs, name, x, 0, 136, 32);
+            var tab = DesktopUi.Box(tabs, kind.ToString(), x, 0, width, 32);
             ui.Button(tab, Palette.Desktop, () =>
             {
-                SelectTab(completed);
+                SelectTab(kind);
                 changed();
             }, out var face);
-            var caption = ui.Label(tab, "Caption", title, new Rect(4, 2, 128, 28), 15, Palette.Ink,
+            var caption = ui.Label(tab, "Caption", title, new Rect(4, 2, width - 8, 28), 15, Palette.Ink,
                 true, TextAlignmentOptions.Center);
+            caption.overflowMode = TextOverflowModes.Ellipsis;
             return (face, caption);
         }
 
@@ -185,18 +201,28 @@ namespace NewYearHustle
             row.Header = DesktopUi.Box(row.Bounds, "Header", 2, 2, InnerWidth, 60);
             ui.Button(row.Header, Palette.White, () => ToggleOrder(index), out row.Face, bevel: false);
 
-            DrawAvatar(ui, row.Header, row.Brief.Author);
+            Action showAuthor = () =>
+            {
+                SelectTab(Tab.Author, row.Brief.Author);
+                changed();
+            };
+            DrawAvatar(ui, row.Header, row.Brief.Author, showAuthor);
             var title = ui.Label(row.Header, "Title", row.Brief.Title, new Rect(TextLeft, 7, TitleWidth, 20),
                 16, Palette.Ink, true, TextAlignmentOptions.TopLeft);
             title.textWrappingMode = TextWrappingModes.Normal;
             float titleHeight = Mathf.Max(20, MeasureText(title, TitleWidth));
             SetHeight(title.rectTransform, titleHeight);
             float authorTop = 7 + titleHeight;
-            ui.Label(row.Header, "Author", row.Brief.Author, new Rect(TextLeft, authorTop, TitleWidth, 17),
-                13, Palette.Muted);
-            row.Summary = ui.Label(row.Header, "Summary", "", new Rect(TextLeft, authorTop + 20, TitleWidth, 0),
-                13, Palette.Muted, alignment: TextAlignmentOptions.TopLeft);
-            row.Summary.textWrappingMode = TextWrappingModes.Normal;
+            var authorBounds = DesktopUi.Box(row.Header, "Author", TextLeft, authorTop, TitleWidth, 18);
+            ui.Button(authorBounds, Color.clear, showAuthor, out var authorFace, bevel: false);
+            authorFace.canvasRenderer.cullTransparentMesh = false;
+            var authorName = ui.Label(authorBounds, "Name", row.Brief.Author, new Rect(0, 0, TitleWidth, 17), 13, Palette.Pine);
+            authorName.fontStyle = FontStyles.Underline;
+            authorName.overflowMode = TextOverflowModes.Ellipsis;
+            float authorWidth = Mathf.Min(TitleWidth, Mathf.Ceil(authorName.GetPreferredValues(authorName.text).x) + 3);
+            authorBounds.sizeDelta = new Vector2(authorWidth, 18);
+            authorName.rectTransform.sizeDelta = new Vector2(authorWidth, 17);
+            row.Tags = BuildTags(ui, row.Header, row.Brief, authorTop + 20);
 
             row.Divider = DesktopUi.Box(row.Header, "DeadlineDivider", InnerWidth - 86, 6, 1, 48);
             ui.Panel(row.Divider, Palette.Line);
@@ -209,11 +235,57 @@ namespace NewYearHustle
             return row;
         }
 
-        private static void DrawAvatar(DesktopUi ui, RectTransform header, string author)
+        private static RectTransform BuildTags(DesktopUi ui, RectTransform header, OrderBrief brief, float top)
+        {
+            const int padding = 6;
+            var tags = DesktopUi.Box(header, "Tags", TextLeft, top, TitleWidth, 0);
+            for (int i = 0; i < brief.HintCount; i++)
+            {
+                var tag = DesktopUi.Box(tags, "Tag", 0, 0, TitleWidth, 20);
+                ui.Panel(tag, TagColors[i % TagColors.Length]);
+                var label = ui.Label(tag, "Caption", brief.HintCaptionAt(i), new Rect(padding, 2, TitleWidth - 2 * padding, 16),
+                    13, Palette.Ink, alignment: TextAlignmentOptions.MidlineLeft);
+                label.textWrappingMode = TextWrappingModes.Normal;
+                float width = Mathf.Min(TitleWidth, Mathf.Ceil(label.GetPreferredValues(label.text).x) + 2 * padding + 1);
+                float height = Mathf.Max(20, MeasureText(label, width - 2 * padding) + 4);
+                tag.sizeDelta = new Vector2(width, height);
+                label.rectTransform.sizeDelta = new Vector2(width - 2 * padding, height - 4);
+                tag.gameObject.SetActive(false);
+            }
+            return tags;
+        }
+
+        private static float LayoutTags(RectTransform tags)
+        {
+            float right = 0;
+            float top = 0;
+            float lineHeight = 0;
+            foreach (RectTransform tag in tags)
+            {
+                if (!tag.gameObject.activeSelf)
+                    continue;
+
+                Vector2 size = tag.sizeDelta;
+                if (right > 0 && right + size.x > tags.rect.width)
+                {
+                    right = 0;
+                    top += lineHeight + TagGap;
+                    lineHeight = 0;
+                }
+
+                tag.anchoredPosition = new Vector2(right, -top);
+                right += size.x + TagGap;
+                lineHeight = Mathf.Max(lineHeight, size.y);
+            }
+
+            return top + lineHeight;
+        }
+
+        private static void DrawAvatar(DesktopUi ui, RectTransform header, string author, Action showAuthor)
         {
             bool sasha = author == "Саша";
             var avatar = DesktopUi.Box(header, "Avatar", 8, 9, 36, 36);
-            ui.Frame(avatar, sasha ? Palette.Phenomenon : Palette.Material, inset: true);
+            ui.Button(avatar, sasha ? Palette.Phenomenon : Palette.Material, showAuthor, out _);
             Color hair = sasha ? Palette.Pine : new Color32(117, 62, 46, 255);
             Color skin = new Color32(241, 192, 154, 255);
             ui.Panel(DesktopUi.Box(avatar, "Hair", 9, 5, 18, sasha ? 16 : 23), hair);
@@ -225,12 +297,17 @@ namespace NewYearHustle
             ui.Panel(DesktopUi.Box(avatar, "Collar", 16, 24, 4, 5), skin);
         }
 
-        internal void SelectTab(bool completed)
+        internal void ShowCompleted() => SelectTab(Tab.Completed);
+
+        private void SelectTab(Tab tab, string author = null)
         {
-            if (showCompleted == completed)
+            bool changedAuthor = author != null && author != authorFilter;
+            if (selectedTab == tab && !changedAuthor)
                 return;
 
-            showCompleted = completed;
+            if (changedAuthor)
+                authorFilter = author;
+            selectedTab = tab;
             expandedOrder = -1;
             layoutDirty = true;
             ScrollTo(0);
@@ -238,7 +315,8 @@ namespace NewYearHustle
 
         internal void Reset()
         {
-            showCompleted = false;
+            selectedTab = Tab.Current;
+            authorFilter = null;
             expandedOrder = -1;
             foreach (OrderRow row in rows)
                 row.Brief.Reset();
@@ -247,14 +325,15 @@ namespace NewYearHustle
             ScrollTo(0);
         }
 
-        internal bool TryFindOrder(Vector2 position, out int index)
+        internal bool TryFindOrder(Shift shift, Vector2 position, out int index)
         {
-            if (!showCompleted && RectTransformUtility.RectangleContainsScreenPoint(scroll.viewport, position))
+            if (RectTransformUtility.RectangleContainsScreenPoint(scroll.viewport, position))
             {
                 for (int i = 0; i < rows.Length; i++)
                 {
                     RectTransform card = rows[i].Bounds;
-                    if (card.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(card, position))
+                    if (card.gameObject.activeInHierarchy && shift.StatusAt(i) != OrderStatus.Delivered
+                        && RectTransformUtility.RectangleContainsScreenPoint(card, position))
                     {
                         index = i;
                         return true;
@@ -272,14 +351,26 @@ namespace NewYearHustle
             bool shiftEnded = shift.Phase == ShiftPhase.Won || shift.Phase == ShiftPhase.Lost;
             lossCondition.SetActive(!shiftEnded);
             returnToResults.SetActive(shiftEnded);
-            RenderTab(currentTab, !showCompleted);
-            RenderTab(completedTab, showCompleted);
+            RenderTab(currentTab, selectedTab == Tab.Current);
+            RenderTab(completedTab, selectedTab == Tab.Completed);
+            authorTab.Face.gameObject.SetActive(authorFilter != null);
+            if (authorFilter != null)
+            {
+                authorTab.Caption.text = $"Задачи от: {authorFilter}";
+                RenderTab(authorTab, selectedTab == Tab.Author);
+            }
 
             int visibleCount = 0;
             for (int i = 0; i < rows.Length; i++)
             {
                 OrderRow row = rows[i];
-                bool visible = (shift.StatusAt(i) == OrderStatus.Delivered) == showCompleted;
+                OrderStatus status = shift.StatusAt(i);
+                bool visible = selectedTab switch
+                {
+                    Tab.Completed => status == OrderStatus.Delivered,
+                    Tab.Author => row.Brief.Author == authorFilter,
+                    _ => status != OrderStatus.Delivered
+                };
                 if (row.Bounds.gameObject.activeSelf != visible)
                 {
                     row.Bounds.gameObject.SetActive(visible);
@@ -294,10 +385,15 @@ namespace NewYearHustle
                 }
 
                 visibleCount++;
-                if (row.Summary.text != row.Brief.Summary)
+                for (int tagIndex = 0; tagIndex < row.Brief.HintCount; tagIndex++)
                 {
-                    row.Summary.text = row.Brief.Summary;
-                    layoutDirty = true;
+                    GameObject tag = row.Tags.GetChild(tagIndex).gameObject;
+                    bool pinned = row.Brief.IsPinned(tagIndex);
+                    if (tag.activeSelf != pinned)
+                    {
+                        tag.SetActive(pinned);
+                        layoutDirty = true;
+                    }
                 }
 
                 bool expanded = i == expandedOrder;
@@ -305,7 +401,12 @@ namespace NewYearHustle
                 RenderStatus(row, shift, i, holding, expanded);
             }
 
-            emptyList.text = showCompleted ? "Выполненных задач пока нет." : "Текущих задач нет.";
+            emptyList.text = selectedTab switch
+            {
+                Tab.Completed => "Выполненных задач пока нет.",
+                Tab.Author => "У этого автора пока нет задач.",
+                _ => "Текущих задач нет."
+            };
             emptyList.gameObject.SetActive(visibleCount == 0);
             RenderDetails(shift, selected);
 
@@ -320,18 +421,25 @@ namespace NewYearHustle
                 return;
 
             OrderBrief brief = rows[expandedOrder].Brief;
-            description.text = showCompleted ? brief.OriginalDescription : brief.Description;
-            description.raycastTarget = !showCompleted;
-            hintGuide.gameObject.SetActive(!showCompleted);
-            delivery.gameObject.SetActive(showCompleted);
-            if (showCompleted)
+            OrderStatus status = shift.StatusAt(expandedOrder);
+            bool completed = status == OrderStatus.Delivered;
+            description.text = completed ? brief.OriginalDescription : brief.Description;
+            description.raycastTarget = !completed;
+            hintGuide.gameObject.SetActive(!completed);
+            if (delivery.gameObject.activeSelf != completed)
+            {
+                delivery.gameObject.SetActive(completed);
+                layoutDirty = true;
+            }
+
+            if (completed)
             {
                 Item item = shift.DeliveredItemAt(expandedOrder);
                 deliveredName.text = Shift.Name(item);
                 itemArt.Render(deliveredIcon, item);
             }
 
-            bool canSubmit = !showCompleted && shift.Phase == ShiftPhase.Playing && shift.StatusAt(expandedOrder) == OrderStatus.Open;
+            bool canSubmit = shift.Phase == ShiftPhase.Playing && status == OrderStatus.Open;
             if (submitButton.gameObject.activeSelf != canSubmit)
             {
                 submitButton.gameObject.SetActive(canSubmit);
@@ -382,7 +490,7 @@ namespace NewYearHustle
 
         private void PinHint(int index)
         {
-            if (showCompleted || expandedOrder < 0 || !rows[expandedOrder].Brief.Pin(index))
+            if (expandedOrder < 0 || !description.raycastTarget || !rows[expandedOrder].Brief.Pin(index))
                 return;
 
             OrderRow row = rows[expandedOrder];
@@ -402,11 +510,8 @@ namespace NewYearHustle
                 if (!row.Bounds.gameObject.activeSelf)
                     continue;
 
-                bool hasSummary = row.Summary.text.Length > 0;
-                float summaryHeight = hasSummary ? MeasureText(row.Summary, TitleWidth) : 0;
-                row.Summary.gameObject.SetActive(hasSummary);
-                SetHeight(row.Summary.rectTransform, summaryHeight);
-                float headerHeight = Mathf.Max(58, -row.Summary.rectTransform.anchoredPosition.y + summaryHeight + 6);
+                float tagsHeight = LayoutTags(row.Tags);
+                float headerHeight = Mathf.Max(58, -row.Tags.anchoredPosition.y + tagsHeight + 6);
                 SetHeight(row.Header, headerHeight);
                 SetHeight(row.Divider, headerHeight - 12);
                 float expandedHeight = i == expandedOrder ? LayoutDetails(row, headerHeight) : 0;
@@ -424,7 +529,7 @@ namespace NewYearHustle
             if (details.parent != row.Bounds)
                 details.SetParent(row.Bounds, false);
 
-            float descriptionTop = showCompleted ? DescriptionTop + delivery.rect.height + 12 : DescriptionTop;
+            float descriptionTop = delivery.gameObject.activeSelf ? DescriptionTop + delivery.rect.height + 12 : DescriptionTop;
             float descriptionHeight = MeasureText(description, DescriptionWidth);
             DesktopUi.Place(description.rectTransform, new Rect(12, descriptionTop, DescriptionWidth, descriptionHeight));
             float bottom = descriptionTop + descriptionHeight;
