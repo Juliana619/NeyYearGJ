@@ -232,17 +232,6 @@ namespace NewYearHustle
 
         internal static string Clock(int minute) => $"{minute / 60:00}:{minute % 60:00}";
 
-        internal static string RecipeFor(Item product)
-        {
-            foreach (var recipe in Recipes)
-            {
-                if (recipe.Product == product)
-                    return $"{Name(recipe.First)} + {Name(recipe.Second)}";
-            }
-
-            return string.Empty;
-        }
-
         internal static string Name(Item item) => item switch
         {
             Item.Person => "Человек",

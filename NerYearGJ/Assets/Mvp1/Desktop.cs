@@ -55,11 +55,10 @@ namespace NewYearHustle
         private RectTransform details;
         private TextMeshProUGUI detailTitle;
         private TextMeshProUGUI detailDeadline;
-        private TextMeshProUGUI detailRecipe;
         private TextMeshProUGUI detailDescription;
         private UnityEngine.UI.Button detailSubmit;
         private WindowId focusedWindow;
-        private int currentOrder;
+        private int currentOrder = -1;
         private int selected = -1;
         private int dragSource = -1;
 
@@ -68,6 +67,8 @@ namespace NewYearHustle
             internal RectTransform Bounds;
             internal UnityEngine.UI.Image Background;
             internal UnityEngine.UI.Image SelectionMark;
+            internal OrderBrief Brief;
+            internal TextMeshProUGUI Summary;
             internal TextMeshProUGUI Status;
         }
 
@@ -182,6 +183,8 @@ namespace NewYearHustle
 
         private void BuildOrders()
         {
+            const int rowHeight = 60;
+            const int rowStep = 66;
             RectTransform pane = BuildWindow(WindowId.Orders, new Rect(824, 0, 456, WorkHeight));
             ui.Label(pane, "Heading", "Мои задачи", new Rect(13, 39, 200, 30), 20, Palette.Ink, true);
             deliveryCount = ui.Label(pane, "Completed", "", new Rect(286, 42, 156, 25), 14, Palette.Muted,
@@ -191,17 +194,24 @@ namespace NewYearHustle
             {
                 int orderIndex = i;
                 Order order = Shift.OrderAt(i);
-                var row = DesktopUi.Box(pane, order.Product.ToString(), 12, 75 + i * 56, 432, 50);
+                OrderBrief brief = OrderBrief.For(order.Product);
+                var row = DesktopUi.Box(pane, order.Product.ToString(), 12, 75 + i * rowStep, 432, rowHeight);
                 ui.Button(row, Palette.White, () => ClickOrder(orderIndex), out var background);
-                var selectionMark = ui.Panel(DesktopUi.Box(row, "Selection", 2, 2, 3, 46), Palette.Pine);
-                ui.Label(row, "Product", Shift.Name(order.Product), new Rect(11, 4, 301, 22), 16, Palette.Ink, true);
-                ui.Label(row, "Brief", BriefFor(order.Product).Short, new Rect(11, 25, 301, 18), 13, Palette.Muted);
-                ui.Panel(DesktopUi.Box(row, "Divider", 320, 6, 1, 38), Palette.Line);
+                var selectionMark = ui.Panel(DesktopUi.Box(row, "Selection", 2, 2, 3, rowHeight - 4), Palette.Pine);
+                ui.Label(row, "Title", brief.Title, new Rect(11, 4, 301, 22), 16, Palette.Ink, true);
+                var summary = ui.Label(row, "Summary", "", new Rect(11, 24, 301, 32), 13, Palette.Muted,
+                    alignment: TextAlignmentOptions.TopLeft);
+                summary.textWrappingMode = TextWrappingModes.Normal;
+                ui.Panel(DesktopUi.Box(row, "Divider", 320, 6, 1, rowHeight - 12), Palette.Line);
                 ui.Label(row, "Deadline", Shift.Clock(order.Deadline), new Rect(329, 4, 93, 19), 14, Palette.Ink, true,
                     TextAlignmentOptions.MidlineRight);
                 var status = ui.Label(row, "Status", "", new Rect(328, 24, 94, 19), 13, Palette.Muted,
                     alignment: TextAlignmentOptions.MidlineRight);
-                orders[i] = new OrderRow { Bounds = row, Background = background, SelectionMark = selectionMark, Status = status };
+                orders[i] = new OrderRow
+                {
+                    Bounds = row, Background = background, SelectionMark = selectionMark,
+                    Brief = brief, Summary = summary, Status = status
+                };
             }
 
             BuildOrderDetails(pane);
@@ -211,30 +221,25 @@ namespace NewYearHustle
 
         private void BuildOrderDetails(RectTransform pane)
         {
-            details = DesktopUi.Box(pane, "OrderDetails", 12, 257, 432, 303);
+            details = DesktopUi.Box(pane, "OrderDetails", 12, 279, 432, 281);
             ui.Frame(details, Palette.Paper, inset: true);
             detailTitle = ui.Label(details, "Title", "", new Rect(12, 9, 408, 28), 19, Palette.Ink, true);
             detailDeadline = ui.Label(details, "Deadline", "", new Rect(12, 39, 408, 20), 14, Palette.Muted);
             ui.Panel(DesktopUi.Box(details, "Divider", 12, 68, 408, 1), Palette.Line);
-            detailRecipe = ui.Label(details, "Recipe", "", new Rect(12, 77, 408, 22), 15, Palette.Ink, true);
-            detailDescription = ui.Label(details, "Description", "", new Rect(12, 112, 408, 102), 15,
-                Palette.Muted, alignment: TextAlignmentOptions.TopLeft);
+            detailDescription = ui.Label(details, "Description", "", new Rect(12, 82, 408, 120), 16,
+                Palette.Ink, alignment: TextAlignmentOptions.TopLeft);
             detailDescription.textWrappingMode = TextWrappingModes.Normal;
+            detailDescription.lineSpacing = 2;
+            detailDescription.gameObject.AddComponent<OrderHintLinks>().Initialize(detailDescription, PinOrderHint);
+            ui.Label(details, "HintGuide", "Нажми на подчёркнутую подсказку, чтобы закрепить её.",
+                new Rect(12, 208, 408, 21), 14, Palette.Muted);
 
-            var submit = DesktopUi.Box(details, "Submit", 12, 250, 102, 36);
-            detailSubmit = ui.Button(submit, Palette.People, () => ClickOrder(currentOrder), out _);
-            ui.Label(submit, "Caption", "Сдать", new Rect(5, 3, 92, 28), 15, Palette.Ink, true,
+            var submit = DesktopUi.Box(details, "Submit", 12, 237, 102, 33);
+            detailSubmit = ui.Button(submit, Palette.People, SubmitCurrentOrder, out _);
+            ui.Label(submit, "Caption", "Сдать", new Rect(5, 3, 92, 26), 15, Palette.Ink, true,
                 TextAlignmentOptions.Center);
-            ui.Label(details, "Hint", "Перетащи предмет сюда.", new Rect(127, 250, 290, 36), 14, Palette.Muted);
+            ui.Label(details, "DropHint", "Перетащи предмет сюда.", new Rect(127, 237, 290, 33), 14, Palette.Muted);
         }
-
-        private static (string Short, string Description) BriefFor(Item item) => item switch
-        {
-            Item.Snowman => ("Для входной зоны", "Нужен снеговик для холла. Улыбку попросили согласовать до обеда."),
-            Item.Candle => ("Для витрины", "Пламя должно выглядеть тёплым даже на фотографии с улицы."),
-            Item.Lantern => ("Для съёмки витрины", "Нужен фонарик, у которого сквозь стекло видно пламя."),
-            _ => (string.Empty, string.Empty)
-        };
 
         private void BuildPuddle()
         {
@@ -425,7 +430,9 @@ namespace NewYearHustle
         {
             shift = new Shift();
             shift.Begin();
-            currentOrder = 0;
+            currentOrder = -1;
+            foreach (OrderRow row in orders)
+                row.Brief.Reset();
             ClearHeldItem();
             ClearTooltip();
             generatorHelp.Reset(WindowState.Closed);
@@ -540,7 +547,7 @@ namespace NewYearHustle
 
             selected = previous == slot || shift.ItemAt(slot) == Item.Empty ? -1 : slot;
             feedback.text = selected >= 0
-                ? $"Выбран предмет «{Shift.Name(shift.ItemAt(slot))}». Нажми на клетку, заказ или корзину."
+                ? $"Выбран предмет «{Shift.Name(shift.ItemAt(slot))}». Нажми на клетку или корзину. Для сдачи открой задачу в Nasana."
                 : "Выбери предмет или возьми новый у генератора.";
             Refresh();
         }
@@ -582,7 +589,6 @@ namespace NewYearHustle
             GameObject target = eventData.pointerCurrentRaycast.gameObject;
             if (HitsWindow(target, WindowId.Orders) && TryFindOrder(position, out int order))
             {
-                currentOrder = order;
                 FocusWindow(WindowId.Orders);
                 Apply(() => shift.Submit(from, order));
                 return;
@@ -627,7 +633,7 @@ namespace NewYearHustle
             }
 
             order = currentOrder;
-            return RectTransformUtility.RectangleContainsScreenPoint(details, position);
+            return order >= 0 && RectTransformUtility.RectangleContainsScreenPoint(details, position);
         }
 
         private bool CanSubmit(int order, int slot) =>
@@ -638,14 +644,28 @@ namespace NewYearHustle
         {
             currentOrder = order;
             FocusWindow(WindowId.Orders);
-            if (CanSubmit(order, selected))
-            {
-                int slot = selected;
-                selected = -1;
-                Apply(() => shift.Submit(slot, order));
-                return;
-            }
             Refresh();
+        }
+
+        private void PinOrderHint(int hint)
+        {
+            if (currentOrder < 0 || !orders[currentOrder].Brief.Pin(hint))
+                return;
+
+            FocusWindow(WindowId.Orders);
+            Refresh();
+        }
+
+        private void SubmitCurrentOrder()
+        {
+            int order = currentOrder;
+            if (order < 0 || !CanSubmit(order, selected))
+                return;
+
+            int slot = selected;
+            selected = -1;
+            FocusWindow(WindowId.Orders);
+            Apply(() => shift.Submit(slot, order));
         }
 
         private void ClickTrash()
@@ -706,6 +726,7 @@ namespace NewYearHustle
             Order order = Shift.OrderAt(index);
             OrderRow row = orders[index];
             row.SelectionMark.gameObject.SetActive(index == currentOrder);
+            row.Summary.text = row.Brief.Summary;
             int remaining = order.Deadline - shift.Minute;
             switch (shift.StatusAt(index))
             {
@@ -725,18 +746,22 @@ namespace NewYearHustle
                     row.Background.color = canSubmit ? Palette.Product : urgent ? Palette.Warm
                         : index == currentOrder ? Palette.Empty : Palette.White;
                     row.Status.color = urgent ? Palette.Warning : Palette.Muted;
-                    row.Status.text = canSubmit ? "Сдать сюда" : remaining == 0 ? "Сейчас" : $"{remaining} мин";
+                    row.Status.text = canSubmit ? "Можно сдать" : remaining == 0 ? "Сейчас" : $"{remaining} мин";
                     break;
             }
         }
 
         private void RefreshOrderDetails()
         {
+            details.gameObject.SetActive(currentOrder >= 0);
+            if (currentOrder < 0)
+                return;
+
             Order order = Shift.OrderAt(currentOrder);
-            detailTitle.text = Shift.Name(order.Product);
-            detailDeadline.text = $"До {Shift.Clock(order.Deadline)} · {orders[currentOrder].Status.text}";
-            detailRecipe.text = Shift.RecipeFor(order.Product);
-            detailDescription.text = BriefFor(order.Product).Description;
+            OrderRow row = orders[currentOrder];
+            detailTitle.text = row.Brief.Title;
+            detailDeadline.text = $"До {Shift.Clock(order.Deadline)} · {row.Status.text}";
+            detailDescription.text = row.Brief.Description;
             detailSubmit.interactable = CanSubmit(currentOrder, selected);
         }
 
