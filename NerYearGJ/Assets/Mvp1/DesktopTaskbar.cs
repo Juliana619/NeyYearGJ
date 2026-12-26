@@ -7,7 +7,8 @@ namespace NewYearHustle
     internal enum WindowId
     {
         Board,
-        Orders
+        Orders,
+        Puddle
     }
 
     internal enum WindowState
@@ -19,12 +20,14 @@ namespace NewYearHustle
 
     internal sealed class DesktopTaskbar
     {
+        internal const int ProgramCount = 3;
         private const int Height = 60;
         private const int TabWidth = 144;
 
-        private readonly RectTransform[] tabs = new RectTransform[2];
-        private readonly UnityEngine.UI.Image[] tabFaces = new UnityEngine.UI.Image[2];
-        private readonly TextMeshProUGUI[] tabLabels = new TextMeshProUGUI[2];
+        private readonly RectTransform[] tabs = new RectTransform[ProgramCount];
+        private readonly UnityEngine.UI.Image[] tabFaces = new UnityEngine.UI.Image[ProgramCount];
+        private readonly TextMeshProUGUI[] tabLabels = new TextMeshProUGUI[ProgramCount];
+        private readonly TextMeshProUGUI[] launcherLabels = new TextMeshProUGUI[ProgramCount];
         private readonly UnityEngine.UI.Image[] energyBars = new UnityEngine.UI.Image[Shift.MaxEnergy];
         private readonly UnityEngine.UI.Image startFace;
         private readonly RectTransform launcher;
@@ -82,7 +85,8 @@ namespace NewYearHustle
 
             launcher = DesktopUi.Box(root, "StartMenu", 0, 0, root.sizeDelta.x, root.sizeDelta.y);
             ui.Button(launcher, Color.clear, () => SetLauncher(false), out _, bevel: false);
-            var menu = DesktopUi.Box(launcher, "Programs", 12, top - 136, 226, 136);
+            const int menuHeight = 179;
+            var menu = DesktopUi.Box(launcher, "Programs", 12, top - menuHeight, 226, menuHeight);
             ui.Frame(menu, Palette.Desktop, input: true);
             var title = DesktopUi.Box(menu, "Title", 4, 4, 218, 29);
             ui.Panel(title, Palette.Pine);
@@ -93,26 +97,41 @@ namespace NewYearHustle
                 var item = DesktopUi.Box(menu, window.ToString(), 8, 41 + i * 43, 210, 38);
                 ui.Button(item, Palette.Paper, () => openWindow(window), out _);
                 DrawProgramIcon(ui, item, window, 10, 10);
-                ui.Label(item, "Caption", TitleFor(window), new Rect(35, 3, 164, 32), 16, Palette.Ink, true);
+                launcherLabels[i] = ui.Label(item, "Caption", TitleFor(window), new Rect(35, 3, 164, 32),
+                    16, Palette.Ink, true);
             }
+
             SetLauncher(false);
         }
 
-        internal static string TitleFor(WindowId window) => window == WindowId.Board ? "Доска" : "Заказы";
+        internal static string TitleFor(WindowId window) => window switch
+        {
+            WindowId.Board => "DOSka",
+            WindowId.Orders => "Nasana",
+            _ => "Puddle"
+        };
 
         internal static void DrawProgramIcon(DesktopUi ui, RectTransform parent, WindowId window, float x, float y)
         {
             var icon = DesktopUi.Box(parent, "ProgramIcon", x, y, 18, 18);
-            ui.Panel(icon, window == WindowId.Board ? Palette.People : Palette.Material);
-            if (window == WindowId.Board)
+            switch (window)
             {
-                for (int i = 0; i < 4; i++)
-                    ui.Panel(DesktopUi.Box(icon, "Square", 3 + i % 2 * 7, 3 + i / 2 * 7, 5, 5), Palette.Pine);
-            }
-            else
-            {
-                for (int i = 0; i < 3; i++)
-                    ui.Panel(DesktopUi.Box(icon, "Line", 3, 4 + i * 4, 12, 2), Palette.Warning);
+                case WindowId.Board:
+                    ui.Panel(icon, Palette.People);
+                    for (int i = 0; i < 4; i++)
+                        ui.Panel(DesktopUi.Box(icon, "Square", 3 + i % 2 * 7, 3 + i / 2 * 7, 5, 5), Palette.Pine);
+                    break;
+                case WindowId.Orders:
+                    ui.Panel(icon, Palette.Material);
+                    for (int i = 0; i < 3; i++)
+                        ui.Panel(DesktopUi.Box(icon, "Line", 3, 4 + i * 4, 12, 2), Palette.Warning);
+                    break;
+                default:
+                    ui.Panel(icon, Palette.Phenomenon);
+                    ui.Panel(DesktopUi.Box(icon, "Bubble", 3, 3, 12, 9), Palette.PineLight);
+                    ui.Panel(DesktopUi.Box(icon, "Tail", 5, 12, 3, 3), Palette.PineLight);
+                    ui.Panel(DesktopUi.Box(icon, "Text", 5, 6, 8, 2), Palette.White);
+                    break;
             }
         }
 
@@ -132,21 +151,28 @@ namespace NewYearHustle
             startFace.color = open ? Palette.Material : Palette.People;
         }
 
-        internal void RenderTabs(WindowState board, WindowState orders, WindowId focusedWindow)
+        internal void RenderTabs(DesktopWindow[] windows, WindowId focusedWindow, int unread, bool hasCall)
         {
-            bool boardTabVisible = board != WindowState.Closed;
-            RenderTab(WindowId.Board, board, focusedWindow, 130);
-            RenderTab(WindowId.Orders, orders, focusedWindow, boardTabVisible ? 130 + TabWidth + 6 : 130);
-        }
+            int visible = 0;
+            for (int i = 0; i < windows.Length; i++)
+            {
+                WindowState state = windows[i].State;
+                bool active = state == WindowState.Open && (WindowId)i == focusedWindow;
+                tabs[i].gameObject.SetActive(state != WindowState.Closed);
+                if (state != WindowState.Closed)
+                {
+                    tabs[i].anchoredPosition = new Vector2(130 + visible * (TabWidth + 6), -12);
+                    visible++;
+                }
 
-        private void RenderTab(WindowId window, WindowState state, WindowId focusedWindow, float x)
-        {
-            int index = (int)window;
-            bool active = state == WindowState.Open && focusedWindow == window;
-            tabs[index].gameObject.SetActive(state != WindowState.Closed);
-            tabs[index].anchoredPosition = new Vector2(x, -12);
-            tabFaces[index].color = active ? Palette.PineLight : Palette.Empty;
-            tabLabels[index].color = active ? Palette.White : Palette.Ink;
+                bool notification = (WindowId)i == WindowId.Puddle && (unread > 0 || hasCall);
+                tabFaces[i].color = active ? Palette.PineLight : notification ? Palette.Material : Palette.Empty;
+                tabLabels[i].color = active ? Palette.White : Palette.Ink;
+            }
+
+            string puddleTitle = unread > 0 ? $"Puddle ({unread})" : "Puddle";
+            tabLabels[(int)WindowId.Puddle].text = hasCall ? "Puddle !" : puddleTitle;
+            launcherLabels[(int)WindowId.Puddle].text = hasCall ? "Puddle · звонок" : puddleTitle;
         }
 
         internal void RenderTray(Shift shift)

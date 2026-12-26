@@ -106,6 +106,8 @@ namespace NewYearHustle
                 Phase = ShiftPhase.Playing;
         }
 
+        internal static ReadOnlySpan<Item> PossibleItems(Generator generator) => Supplies[(int)generator];
+
         internal Item NextItem(Generator generator)
         {
             int index = (int)generator;

@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 namespace NewYearHustle
 {
@@ -8,28 +10,41 @@ namespace NewYearHustle
     {
         private const int Width = 1280;
         private const int Height = 720;
-        private const int WindowTop = 42;
-        private const int WindowHeight = 536;
-        private const int CellWidth = 104;
-        private const int CellHeight = 60;
-        private const int CellGap = 8;
+        private const int WorkHeight = 622;
+        private const int CellGap = 6;
+        private const float TooltipDelay = 0.6f;
+        private static readonly string[] GeneratorNames = { "Кто", "Материалы", "Явления" };
 
         [SerializeField] private TMP_FontAsset font;
+        [SerializeField] private ItemSpriteOverride[] itemSprites;
 
         private readonly BoardCell[] cells = new BoardCell[Shift.SlotCount];
         private readonly TextMeshProUGUI[] supplyNames = new TextMeshProUGUI[Shift.GeneratorCount];
         private readonly UnityEngine.UI.Button[] supplyButtons = new UnityEngine.UI.Button[Shift.GeneratorCount];
         private readonly OrderRow[] orders = new OrderRow[Shift.OrderCount];
-        private readonly WindowView[] windows = new WindowView[2];
+        private readonly DesktopWindow[] windows = new DesktopWindow[DesktopTaskbar.ProgramCount];
 
         private DesktopUi ui;
+        private ItemArt itemArt;
         private DesktopTaskbar taskbar;
+        private PuddleChat chat;
         private Shift shift = new Shift();
         private RectTransform root;
+        private RectTransform workspace;
         private RectTransform trash;
         private RectTransform ghost;
         private UnityEngine.UI.Image ghostColor;
+        private UnityEngine.UI.Image ghostIcon;
         private TextMeshProUGUI ghostLabel;
+        private float cellSize;
+        private DesktopWindow generatorHelp;
+        private Item[][] generatorItems;
+        private HelpTile[] helpTiles;
+        private RectTransform tooltip;
+        private TextMeshProUGUI tooltipLabel;
+        private int hoveredSlot = -1;
+        private Item hoveredItem;
+        private float tooltipAt;
         private RectTransform overlay;
         private TextMeshProUGUI overlayTitle;
         private TextMeshProUGUI overlayMessage;
@@ -48,13 +63,6 @@ namespace NewYearHustle
         private int selected = -1;
         private int dragSource = -1;
 
-        private sealed class WindowView
-        {
-            internal RectTransform Bounds;
-            internal UnityEngine.UI.Image TitleBar;
-            internal WindowState State;
-        }
-
         private sealed class OrderRow
         {
             internal RectTransform Bounds;
@@ -63,20 +71,32 @@ namespace NewYearHustle
             internal TextMeshProUGUI Status;
         }
 
+        private sealed class HelpTile
+        {
+            internal RectTransform Bounds;
+            internal UnityEngine.UI.Image Icon;
+            internal TextMeshProUGUI Caption;
+        }
+
         private void Awake()
         {
             if (font == null)
                 throw new InvalidOperationException("The desktop requires a Cyrillic TMP font asset.");
 
             ui = new DesktopUi(font);
+            itemArt = new ItemArt(itemSprites);
             BuildCanvas();
             BuildBoard();
             BuildOrders();
+            BuildPuddle();
+            BuildGeneratorHelp();
             BuildFeedback();
+            BuildGhost();
+            BuildTooltip();
             taskbar = new DesktopTaskbar(root, ui, ClickTaskbarTab, window => ChangeWindow(window, WindowState.Open),
                 () => Apply(shift.TakeBreak));
-            BuildGhost();
             BuildOverlay();
+            FocusWindow(WindowId.Board);
             Refresh();
         }
 
@@ -95,121 +115,117 @@ namespace NewYearHustle
             root.anchorMin = root.anchorMax = root.pivot = new Vector2(0.5f, 0.5f);
             root.anchoredPosition = Vector2.zero;
             ui.Panel(root, Palette.Wallpaper);
+            workspace = DesktopUi.Box(root, "DesktopArea", 0, 0, Width, WorkHeight);
+            workspace.gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
         }
 
-        private RectTransform BuildWindow(WindowId window, int x, int width)
+        private RectTransform BuildWindow(WindowId window, Rect bounds)
         {
-            var bounds = DesktopUi.Box(root, window.ToString(), x, WindowTop, width, WindowHeight);
-            ui.Frame(bounds, Palette.Desktop);
-            var title = DesktopUi.Box(bounds, "TitleBar", 4, 4, width - 8, 30);
-            ui.Button(title, Palette.Pine, () => FocusWindow(window), out var titleBar, bevel: false);
-            DesktopTaskbar.DrawProgramIcon(ui, title, window, 8, 6);
-            ui.Label(title, "Title", DesktopTaskbar.TitleFor(window), new Rect(34, 3, width - 112, 24),
-                17, Palette.White, true);
-
-            var minimize = DesktopUi.Box(title, "Minimize", width - 65, 4, 25, 22);
-            ui.Button(minimize, Palette.Desktop, () => ChangeWindow(window, WindowState.Minimized), out _);
-            ui.Panel(DesktopUi.Box(minimize, "Mark", 7, 14, 11, 2), Palette.Ink);
-
-            var close = DesktopUi.Box(title, "Close", width - 36, 4, 25, 22);
-            ui.Button(close, Palette.Desktop, () => ChangeWindow(window, WindowState.Closed), out _);
-            for (int i = 0; i < 2; i++)
-            {
-                var stroke = DesktopUi.Box(close, "CrossStroke", 12.5f, 11, 14, 2);
-                stroke.pivot = new Vector2(0.5f, 0.5f);
-                stroke.localRotation = Quaternion.Euler(0, 0, i == 0 ? 45 : -45);
-                ui.Panel(stroke, Palette.Ink);
-            }
-
-            windows[(int)window] = new WindowView { Bounds = bounds, TitleBar = titleBar, State = WindowState.Open };
-            return bounds;
+            var desktopWindow = new DesktopWindow(workspace, ui, DesktopTaskbar.TitleFor(window), bounds,
+                () => FocusWindow(window), () => ChangeWindow(window, WindowState.Closed),
+                () => ChangeWindow(window, WindowState.Minimized), () => ToggleMaximized(window),
+                title => DesktopTaskbar.DrawProgramIcon(ui, title, window, 8, 6));
+            windows[(int)window] = desktopWindow;
+            return desktopWindow.Content;
         }
 
         private void BuildBoard()
         {
-            RectTransform board = BuildWindow(WindowId.Board, 24, 818);
+            const int boardWidth = 818;
+            const int gridHeight = 436;
+            const int gridWidth = 782;
+            RectTransform board = BuildWindow(WindowId.Board, new Rect(0, 0, boardWidth, WorkHeight));
             ui.Label(board, "SupplyCosts", $"Выдача предмета · 1 энергия и {Shift.DrawMinutes} мин",
                 new Rect(20, 38, 600, 22), 14, Palette.Muted);
             occupancy = ui.Label(board, "Occupancy", "", new Rect(610, 38, 188, 22), 14, Palette.Muted,
                 alignment: TextAlignmentOptions.MidlineRight);
 
-            string[] names = { "Кто", "Материалы", "Явления" };
             Color[] supplyColors = { Palette.People, Palette.Material, Palette.Phenomenon };
-            for (int i = 0; i < names.Length; i++)
+            for (int i = 0; i < GeneratorNames.Length; i++)
             {
                 Generator kind = (Generator)i;
-                var button = DesktopUi.Box(board, kind.ToString(), 20 + i * 262, 67, 254, 57);
+                float x = 20 + i * 262;
+                var button = DesktopUi.Box(board, kind.ToString(), x, 67, 214, 57);
                 supplyButtons[i] = ui.Button(button, supplyColors[i], () => DrawItem(kind), out _);
-                ui.Label(button, "Generator", names[i], new Rect(12, 4, 229, 20), 13, Palette.Muted);
-                supplyNames[i] = ui.Label(button, "NextItem", "", new Rect(12, 22, 229, 29), 19, Palette.Ink, true);
+                ui.Label(button, "Generator", GeneratorNames[i], new Rect(12, 4, 192, 20), 13, Palette.Muted);
+                supplyNames[i] = ui.Label(button, "NextItem", "", new Rect(12, 22, 192, 29), 19, Palette.Ink, true);
+
+                var help = DesktopUi.Box(board, kind + "Help", x + 217, 67, 37, 57);
+                ui.Button(help, supplyColors[i], () => OpenGeneratorHelp(kind), out _);
+                ui.Label(help, "Question", "?", new Rect(3, 3, 31, 51), 21, Palette.Ink, true, TextAlignmentOptions.Center);
             }
 
-            var surface = DesktopUi.Box(board, "GridSurface", 18, 134, 782, 342);
+            var surface = DesktopUi.Box(board, "GridSurface", 18, 134, gridWidth, gridHeight);
             ui.Frame(surface, Palette.Paper, inset: true);
+            cellSize = Mathf.Floor(Mathf.Min(
+                (gridWidth - 12 - (Shift.Columns - 1) * CellGap) / (float)Shift.Columns,
+                (gridHeight - 12 - (Shift.Rows - 1) * CellGap) / (float)Shift.Rows));
+            float gridLeft = (gridWidth - (Shift.Columns * cellSize + (Shift.Columns - 1) * CellGap)) / 2;
+            float gridTop = (gridHeight - (Shift.Rows * cellSize + (Shift.Rows - 1) * CellGap)) / 2;
             for (int i = 0; i < cells.Length; i++)
             {
                 int column = i % Shift.Columns;
                 int row = i / Shift.Columns;
-                var slot = DesktopUi.Box(surface, $"Slot{i + 1:00}", 3 + column * (CellWidth + CellGap),
-                    5 + row * (CellHeight + CellGap), CellWidth, CellHeight);
+                var slot = DesktopUi.Box(surface, $"Slot{i + 1:00}", gridLeft + column * (cellSize + CellGap),
+                    gridTop + row * (cellSize + CellGap), cellSize, cellSize);
                 cells[i] = slot.gameObject.AddComponent<BoardCell>();
-                cells[i].Initialize(this, ui, i, CellWidth, CellHeight);
+                cells[i].Initialize(this, ui, itemArt, i, cellSize);
             }
 
-            trash = DesktopUi.Box(board, "Trash", 20, 487, 136, 34);
+            trash = DesktopUi.Box(board, "Trash", 20, WorkHeight - 44, 136, 34);
             ui.Button(trash, Palette.Empty, ClickTrash, out _);
             ui.Label(trash, "Caption", "Корзина", new Rect(8, 3, 120, 28), 16, Palette.Ink, true,
                 TextAlignmentOptions.Center);
-            ui.Label(board, "MergeCost", $"Мерж · {Shift.MergeMinutes} мин", new Rect(613, 487, 185, 34), 14,
-                Palette.Muted, alignment: TextAlignmentOptions.MidlineRight);
+            ui.Label(board, "MergeCost", $"Мерж · {Shift.MergeMinutes} мин", new Rect(613, WorkHeight - 44, 185, 34),
+                14, Palette.Muted, alignment: TextAlignmentOptions.MidlineRight);
         }
 
         private void BuildOrders()
         {
-            RectTransform pane = BuildWindow(WindowId.Orders, 860, 396);
+            RectTransform pane = BuildWindow(WindowId.Orders, new Rect(824, 0, 456, WorkHeight));
             ui.Label(pane, "Heading", "Мои задачи", new Rect(13, 39, 200, 30), 20, Palette.Ink, true);
-            deliveryCount = ui.Label(pane, "Completed", "", new Rect(226, 42, 156, 25), 14, Palette.Muted,
+            deliveryCount = ui.Label(pane, "Completed", "", new Rect(286, 42, 156, 25), 14, Palette.Muted,
                 alignment: TextAlignmentOptions.MidlineRight);
 
             for (int i = 0; i < orders.Length; i++)
             {
                 int orderIndex = i;
                 Order order = Shift.OrderAt(i);
-                var row = DesktopUi.Box(pane, order.Product.ToString(), 12, 75 + i * 54, 372, 49);
+                var row = DesktopUi.Box(pane, order.Product.ToString(), 12, 75 + i * 56, 432, 50);
                 ui.Button(row, Palette.White, () => ClickOrder(orderIndex), out var background);
-                var selectionMark = ui.Panel(DesktopUi.Box(row, "Selection", 2, 2, 3, 45), Palette.Pine);
-                ui.Label(row, "Product", Shift.Name(order.Product), new Rect(11, 4, 246, 22), 16, Palette.Ink, true);
-                ui.Label(row, "Brief", BriefFor(order.Product).Short, new Rect(11, 25, 246, 18), 13, Palette.Muted);
-                ui.Panel(DesktopUi.Box(row, "Divider", 260, 6, 1, 37), Palette.Line);
-                ui.Label(row, "Deadline", Shift.Clock(order.Deadline), new Rect(269, 4, 93, 19), 14, Palette.Ink, true,
+                var selectionMark = ui.Panel(DesktopUi.Box(row, "Selection", 2, 2, 3, 46), Palette.Pine);
+                ui.Label(row, "Product", Shift.Name(order.Product), new Rect(11, 4, 301, 22), 16, Palette.Ink, true);
+                ui.Label(row, "Brief", BriefFor(order.Product).Short, new Rect(11, 25, 301, 18), 13, Palette.Muted);
+                ui.Panel(DesktopUi.Box(row, "Divider", 320, 6, 1, 38), Palette.Line);
+                ui.Label(row, "Deadline", Shift.Clock(order.Deadline), new Rect(329, 4, 93, 19), 14, Palette.Ink, true,
                     TextAlignmentOptions.MidlineRight);
-                var status = ui.Label(row, "Status", "", new Rect(268, 24, 94, 19), 13, Palette.Muted,
+                var status = ui.Label(row, "Status", "", new Rect(328, 24, 94, 19), 13, Palette.Muted,
                     alignment: TextAlignmentOptions.MidlineRight);
                 orders[i] = new OrderRow { Bounds = row, Background = background, SelectionMark = selectionMark, Status = status };
             }
 
             BuildOrderDetails(pane);
             ui.Label(pane, "LossCondition", "Третья просрочка завершает смену.",
-                new Rect(13, 499, 369, 25), 14, Palette.Warning, true);
+                new Rect(13, 578, 429, 25), 14, Palette.Warning, true);
         }
 
         private void BuildOrderDetails(RectTransform pane)
         {
-            details = DesktopUi.Box(pane, "OrderDetails", 12, 246, 372, 241);
+            details = DesktopUi.Box(pane, "OrderDetails", 12, 257, 432, 303);
             ui.Frame(details, Palette.Paper, inset: true);
-            detailTitle = ui.Label(details, "Title", "", new Rect(12, 9, 348, 28), 19, Palette.Ink, true);
-            detailDeadline = ui.Label(details, "Deadline", "", new Rect(12, 39, 348, 20), 14, Palette.Muted);
-            ui.Panel(DesktopUi.Box(details, "Divider", 12, 68, 348, 1), Palette.Line);
-            detailRecipe = ui.Label(details, "Recipe", "", new Rect(12, 77, 348, 22), 15, Palette.Ink, true);
-            detailDescription = ui.Label(details, "Description", "", new Rect(12, 112, 348, 68), 15,
+            detailTitle = ui.Label(details, "Title", "", new Rect(12, 9, 408, 28), 19, Palette.Ink, true);
+            detailDeadline = ui.Label(details, "Deadline", "", new Rect(12, 39, 408, 20), 14, Palette.Muted);
+            ui.Panel(DesktopUi.Box(details, "Divider", 12, 68, 408, 1), Palette.Line);
+            detailRecipe = ui.Label(details, "Recipe", "", new Rect(12, 77, 408, 22), 15, Palette.Ink, true);
+            detailDescription = ui.Label(details, "Description", "", new Rect(12, 112, 408, 102), 15,
                 Palette.Muted, alignment: TextAlignmentOptions.TopLeft);
             detailDescription.textWrappingMode = TextWrappingModes.Normal;
 
-            var submit = DesktopUi.Box(details, "Submit", 12, 191, 102, 34);
+            var submit = DesktopUi.Box(details, "Submit", 12, 250, 102, 36);
             detailSubmit = ui.Button(submit, Palette.People, () => ClickOrder(currentOrder), out _);
             ui.Label(submit, "Caption", "Сдать", new Rect(5, 3, 92, 28), 15, Palette.Ink, true,
                 TextAlignmentOptions.Center);
-            ui.Label(details, "Hint", "Перетащи предмет сюда.", new Rect(127, 191, 228, 34), 14, Palette.Muted);
+            ui.Label(details, "Hint", "Перетащи предмет сюда.", new Rect(127, 250, 290, 36), 14, Palette.Muted);
         }
 
         private static (string Short, string Description) BriefFor(Item item) => item switch
@@ -220,22 +236,171 @@ namespace NewYearHustle
             _ => (string.Empty, string.Empty)
         };
 
+        private void BuildPuddle()
+        {
+            RectTransform content = BuildWindow(WindowId.Puddle, new Rect(722, 112, 536, 470));
+            chat = new PuddleChat(content, ui, RefreshWindows);
+            chat.Reset();
+            windows[(int)WindowId.Puddle].SetState(WindowState.Minimized);
+        }
+
+        private void BuildGeneratorHelp()
+        {
+            const int helpWidth = 382;
+            const int columns = 3;
+            const int tileWidth = 114;
+            const int tileHeight = 97;
+            int capacity = 0;
+            generatorItems = new Item[Shift.GeneratorCount][];
+            for (int i = 0; i < generatorItems.Length; i++)
+            {
+                var unique = new List<Item>();
+                foreach (Item item in Shift.PossibleItems((Generator)i))
+                {
+                    if (!unique.Contains(item))
+                        unique.Add(item);
+                }
+
+                generatorItems[i] = unique.ToArray();
+                capacity = Math.Max(capacity, unique.Count);
+            }
+
+            int rows = (capacity + columns - 1) / columns;
+            generatorHelp = new DesktopWindow(workspace, ui, "Генератор", new Rect(223, 180, helpWidth, 78 + rows * tileHeight),
+                FocusGeneratorHelp, CloseGeneratorHelp);
+            RectTransform content = generatorHelp.Content;
+            ui.Label(content, "Caption", "Возможные предметы", new Rect(12, 42, helpWidth - 24, 24), 16, Palette.Ink, true);
+            helpTiles = new HelpTile[capacity];
+            for (int i = 0; i < helpTiles.Length; i++)
+            {
+                var card = DesktopUi.Box(content, "PossibleItem", 0, 0, tileWidth, tileHeight);
+                var tile = DesktopUi.Box(card, "Tile", 24, 0, 66, 66);
+                ui.Frame(tile, Palette.Empty, inset: true);
+                var icon = ui.Panel(DesktopUi.Box(tile, "Icon", 9, 9, 48, 48), Color.white);
+                var caption = ui.Label(card, "Name", "", new Rect(3, 67, 108, 25), 14, Palette.Ink, true,
+                    TextAlignmentOptions.Center);
+                helpTiles[i] = new HelpTile { Bounds = card, Icon = icon, Caption = caption };
+            }
+
+            generatorHelp.SetState(WindowState.Closed);
+        }
+
+        private void OpenGeneratorHelp(Generator generator)
+        {
+            const int columns = 3;
+            Item[] items = generatorItems[(int)generator];
+            generatorHelp.SetTitle(GeneratorNames[(int)generator]);
+            for (int i = 0; i < helpTiles.Length; i++)
+            {
+                HelpTile tile = helpTiles[i];
+                tile.Bounds.gameObject.SetActive(i < items.Length);
+                if (i >= items.Length)
+                    continue;
+
+                int row = i / columns;
+                int rowCount = Math.Min(columns, items.Length - row * columns);
+                Vector2 size = tile.Bounds.sizeDelta;
+                float left = (generatorHelp.Content.sizeDelta.x - rowCount * size.x) / 2;
+                DesktopUi.Place(tile.Bounds, new Rect(left + i % columns * size.x, 70 + row * size.y, size.x, size.y));
+                itemArt.Render(tile.Icon, items[i]);
+                tile.Caption.text = Shift.Name(items[i]);
+            }
+
+            generatorHelp.SetState(WindowState.Open);
+            FocusGeneratorHelp();
+        }
+
+        private void FocusGeneratorHelp()
+        {
+            ClearTooltip();
+            generatorHelp.Bounds.SetAsLastSibling();
+            generatorHelp.SetFocused(true);
+        }
+
+        private void CloseGeneratorHelp()
+        {
+            generatorHelp.SetState(WindowState.Closed);
+            if (windows[(int)WindowId.Board].IsOpen)
+                FocusWindow(WindowId.Board);
+        }
+
         private void BuildFeedback()
         {
-            var panel = DesktopUi.Box(root, "Feedback", 24, 596, 1232, 38);
+            var panel = DesktopUi.Box(root, "Feedback", 0, WorkHeight, Width, 38);
             ui.Frame(panel, Palette.Empty, inset: true);
             feedback = ui.Label(panel, "Message", "Выбери генератор. Для мержа перетащи один предмет на другой.",
-                new Rect(12, 3, 1208, 32), 15, Palette.Ink);
+                new Rect(12, 3, Width - 24, 32), 15, Palette.Ink);
         }
 
         private void BuildGhost()
         {
-            ghost = DesktopUi.Box(root, "DraggedItem", 0, 0, CellWidth, CellHeight);
+            ghost = DesktopUi.Box(root, "DraggedItem", 0, 0, cellSize, cellSize);
             ghost.anchorMin = ghost.anchorMax = ghost.pivot = new Vector2(0.5f, 0.5f);
             ghostColor = ui.Frame(ghost, Palette.Product);
+            ghostIcon = ui.Panel(DesktopUi.Box(ghost, "Icon", 16, 8, cellSize - 32, cellSize - 32), Color.white);
             ghostLabel = ui.Label(ghost, "Item", "",
-                new Rect(4, 4, CellWidth - 8, CellHeight - 8), 16, Palette.Ink, true, TextAlignmentOptions.Center);
+                new Rect(3, cellSize - 22, cellSize - 6, 18), 13, Palette.Ink, true, TextAlignmentOptions.Center);
             ghost.gameObject.SetActive(false);
+        }
+
+        private void BuildTooltip()
+        {
+            tooltip = DesktopUi.Box(root, "ItemTooltip", 0, 0, 120, 27);
+            ui.Frame(tooltip, Palette.Warm, inset: true);
+            tooltipLabel = ui.Label(tooltip, "Caption", "", new Rect(8, 2, 104, 23), 14, Palette.Ink);
+            tooltip.gameObject.SetActive(false);
+        }
+
+        internal void HoverSlot(int slot)
+        {
+            ClearTooltip();
+            if (shift.Phase != ShiftPhase.Playing || dragSource >= 0 || !WindowIsOpen(WindowId.Board))
+                return;
+
+            Item item = shift.ItemAt(slot);
+            if (item == Item.Empty)
+                return;
+
+            hoveredSlot = slot;
+            hoveredItem = item;
+            tooltipAt = Time.unscaledTime + TooltipDelay;
+        }
+
+        internal void ExitSlot(int slot)
+        {
+            if (slot == hoveredSlot)
+                ClearTooltip();
+        }
+
+        private void ClearTooltip()
+        {
+            hoveredSlot = -1;
+            tooltip.gameObject.SetActive(false);
+        }
+
+        private void Update()
+        {
+            if (hoveredSlot < 0)
+                return;
+            if (shift.ItemAt(hoveredSlot) != hoveredItem)
+            {
+                ClearTooltip();
+                return;
+            }
+            if (tooltip.gameObject.activeSelf || Time.unscaledTime < tooltipAt)
+                return;
+
+            tooltipLabel.text = Shift.Name(hoveredItem);
+            float width = Mathf.Ceil(tooltipLabel.GetPreferredValues(tooltipLabel.text).x) + 16;
+            Vector3 local = root.InverseTransformPoint(cells[hoveredSlot].Bounds.position);
+            float x = Mathf.Clamp(local.x + Width / 2f + 6, 2, Width - width - 2);
+            float top = Height / 2f - local.y;
+            float below = top + cellSize + 4;
+            const int height = 27;
+            float y = Mathf.Clamp(below + height <= WorkHeight ? below : top - height - 4, 2, WorkHeight - height);
+            DesktopUi.Place(tooltip, new Rect(x, y, width, height));
+            tooltipLabel.rectTransform.sizeDelta = new Vector2(width - 16, 23);
+            tooltip.gameObject.SetActive(true);
         }
 
         private void BuildOverlay()
@@ -261,21 +426,33 @@ namespace NewYearHustle
             shift = new Shift();
             shift.Begin();
             currentOrder = 0;
-            focusedWindow = WindowId.Board;
-            foreach (WindowView window in windows)
-                window.State = WindowState.Open;
             ClearHeldItem();
+            ClearTooltip();
+            generatorHelp.Reset(WindowState.Closed);
+            for (int i = 0; i < windows.Length; i++)
+                windows[i].Reset((WindowId)i == WindowId.Puddle ? WindowState.Minimized : WindowState.Open);
+            chat.Reset();
+            chat.Advance(shift.Minute);
             taskbar.SetLauncher(false);
-            feedback.text = "Выбери генератор и перетащи один предмет на другой.";
+            FocusWindow(WindowId.Board);
+            feedback.text = "Выбери генератор и перетащи один предмет на другой. В Puddle есть сообщение.";
             Refresh();
         }
 
-        private bool WindowIsOpen(WindowId window) => windows[(int)window].State == WindowState.Open;
+        private bool WindowIsOpen(WindowId window) => windows[(int)window].IsOpen;
 
         private void FocusWindow(WindowId window)
         {
             focusedWindow = window;
+            windows[(int)window].Bounds.SetAsLastSibling();
+            ClearTooltip();
             RefreshWindows();
+        }
+
+        private void ToggleMaximized(WindowId window)
+        {
+            FocusWindow(window);
+            windows[(int)window].ToggleMaximized();
         }
 
         private void ClickTaskbarTab(WindowId window)
@@ -286,35 +463,52 @@ namespace NewYearHustle
 
         private void ChangeWindow(WindowId window, WindowState state)
         {
-            windows[(int)window].State = state;
+            windows[(int)window].SetState(state);
             taskbar.SetLauncher(false);
+            ClearTooltip();
             if (state == WindowState.Open)
             {
-                focusedWindow = window;
+                FocusWindow(window);
             }
             else
             {
                 if (window == WindowId.Board)
+                {
                     ClearHeldItem();
+                    generatorHelp.SetState(WindowState.Closed);
+                }
+
                 if (focusedWindow == window)
-                    focusedWindow = window == WindowId.Board ? WindowId.Orders : WindowId.Board;
+                    SelectFrontmostWindow();
             }
 
             if (state == WindowState.Closed)
-                feedback.text = $"Открой «{DesktopTaskbar.TitleFor(window)}» через меню «Пуск».";
+                feedback.text = $"Открой {DesktopTaskbar.TitleFor(window)} через меню «Пуск».";
             Refresh();
+        }
+
+        private void SelectFrontmostWindow()
+        {
+            int highest = -1;
+            for (int i = 0; i < windows.Length; i++)
+            {
+                int sibling = windows[i].Bounds.GetSiblingIndex();
+                if (windows[i].IsOpen && sibling > highest)
+                {
+                    highest = sibling;
+                    focusedWindow = (WindowId)i;
+                }
+            }
         }
 
         private void RefreshWindows()
         {
             for (int i = 0; i < windows.Length; i++)
-            {
-                WindowView window = windows[i];
-                window.Bounds.gameObject.SetActive(window.State == WindowState.Open);
-                window.TitleBar.color = (WindowId)i == focusedWindow ? Palette.Pine : Palette.InactiveTitle;
-            }
+                windows[i].SetFocused((WindowId)i == focusedWindow);
 
-            taskbar.RenderTabs(windows[(int)WindowId.Board].State, windows[(int)WindowId.Orders].State, focusedWindow);
+            if (focusedWindow == WindowId.Puddle && WindowIsOpen(WindowId.Puddle))
+                chat.MarkSeen();
+            taskbar.RenderTabs(windows, focusedWindow, chat.Unread, chat.HasIncomingCall);
         }
 
         private void ClearHeldItem()
@@ -326,7 +520,7 @@ namespace NewYearHustle
 
         private void DrawItem(Generator generator)
         {
-            focusedWindow = WindowId.Board;
+            FocusWindow(WindowId.Board);
             Apply(() => shift.Draw(generator));
         }
 
@@ -335,7 +529,7 @@ namespace NewYearHustle
             if (shift.Phase != ShiftPhase.Playing || !WindowIsOpen(WindowId.Board))
                 return;
 
-            focusedWindow = WindowId.Board;
+            FocusWindow(WindowId.Board);
             int previous = selected;
             if (previous >= 0 && previous != slot)
             {
@@ -358,11 +552,12 @@ namespace NewYearHustle
                 || !WindowIsOpen(WindowId.Board))
                 return false;
 
-            focusedWindow = WindowId.Board;
+            FocusWindow(WindowId.Board);
             selected = -1;
             dragSource = slot;
             ghostColor.color = Palette.ItemColor(item);
-            ghostLabel.text = item == Item.Lantern ? "Фонарик" : Shift.Name(item);
+            itemArt.Render(ghostIcon, item);
+            ghostLabel.text = BoardCell.ShortName(item);
             ghost.gameObject.SetActive(true);
             DragTo(position);
             Refresh();
@@ -375,7 +570,7 @@ namespace NewYearHustle
                 ghost.anchoredPosition = local;
         }
 
-        internal void DropAt(Vector2 position)
+        internal void DropAt(PointerEventData eventData)
         {
             int from = dragSource;
             dragSource = -1;
@@ -383,39 +578,45 @@ namespace NewYearHustle
             if (from < 0 || !WindowIsOpen(WindowId.Board))
                 return;
 
-            if (TryFindOrder(position, out int order))
+            Vector2 position = eventData.position;
+            GameObject target = eventData.pointerCurrentRaycast.gameObject;
+            if (HitsWindow(target, WindowId.Orders) && TryFindOrder(position, out int order))
             {
                 currentOrder = order;
-                focusedWindow = WindowId.Orders;
+                FocusWindow(WindowId.Orders);
                 Apply(() => shift.Submit(from, order));
                 return;
             }
 
-            if (RectTransformUtility.RectangleContainsScreenPoint(trash, position))
+            if (HitsWindow(target, WindowId.Board))
             {
-                Apply(() => shift.Discard(from));
-                return;
-            }
+                if (RectTransformUtility.RectangleContainsScreenPoint(trash, position))
+                {
+                    Apply(() => shift.Discard(from));
+                    return;
+                }
 
-            for (int i = 0; i < cells.Length; i++)
-            {
-                if (i == from || !RectTransformUtility.RectangleContainsScreenPoint(cells[i].Bounds, position))
-                    continue;
+                for (int i = 0; i < cells.Length; i++)
+                {
+                    if (i == from || !RectTransformUtility.RectangleContainsScreenPoint(cells[i].Bounds, position))
+                        continue;
 
-                int destination = i;
-                Apply(() => shift.MoveOrMerge(from, destination));
-                return;
+                    int destination = i;
+                    Apply(() => shift.MoveOrMerge(from, destination));
+                    return;
+                }
             }
 
             Refresh();
         }
 
+        private bool HitsWindow(GameObject target, WindowId window)
+        {
+            return target != null && WindowIsOpen(window) && target.transform.IsChildOf(windows[(int)window].Bounds);
+        }
+
         private bool TryFindOrder(Vector2 position, out int order)
         {
-            order = currentOrder;
-            if (!WindowIsOpen(WindowId.Orders))
-                return false;
-
             for (int i = 0; i < orders.Length; i++)
             {
                 if (RectTransformUtility.RectangleContainsScreenPoint(orders[i].Bounds, position))
@@ -425,6 +626,7 @@ namespace NewYearHustle
                 }
             }
 
+            order = currentOrder;
             return RectTransformUtility.RectangleContainsScreenPoint(details, position);
         }
 
@@ -435,7 +637,7 @@ namespace NewYearHustle
         private void ClickOrder(int order)
         {
             currentOrder = order;
-            focusedWindow = WindowId.Orders;
+            FocusWindow(WindowId.Orders);
             if (CanSubmit(order, selected))
             {
                 int slot = selected;
@@ -448,7 +650,7 @@ namespace NewYearHustle
 
         private void ClickTrash()
         {
-            focusedWindow = WindowId.Board;
+            FocusWindow(WindowId.Board);
             if (selected < 0)
             {
                 feedback.text = "Перетащи лишний предмет в корзину или сначала выбери его на доске.";
@@ -465,7 +667,12 @@ namespace NewYearHustle
         {
             int previousOverdue = shift.Overdue;
             string result = action();
-            feedback.text = shift.Overdue > previousOverdue ? "Вышел срок заказа. " + result : result;
+            if (shift.Overdue > previousOverdue)
+                result = "Вышел срок заказа. " + result;
+
+            if (shift.Phase == ShiftPhase.Playing && chat.Advance(shift.Minute))
+                result += chat.HasIncomingCall ? " Звонок в Puddle." : " Новое сообщение в Puddle.";
+            feedback.text = result;
             Refresh();
         }
 
@@ -554,6 +761,10 @@ namespace NewYearHustle
                     overlayButton.text = "Начать заново";
                     break;
             }
+        }
+        private void OnDestroy()
+        {
+            itemArt?.Dispose();
         }
     }
 }

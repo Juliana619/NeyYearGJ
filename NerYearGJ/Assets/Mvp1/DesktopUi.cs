@@ -68,15 +68,31 @@ namespace NewYearHustle
         internal UnityEngine.UI.Image Frame(RectTransform rect, Color color, bool input = false, bool inset = false)
         {
             var image = Panel(rect, color, input);
-            Vector2 size = rect.sizeDelta;
             Color upper = inset ? Palette.Edge : Palette.White;
             Color lower = inset ? Palette.White : Palette.Edge;
             const float edge = 2;
-            Panel(Box(rect, "TopEdge", 0, 0, size.x, edge), upper);
-            Panel(Box(rect, "LeftEdge", 0, edge, edge, size.y - edge), upper);
-            Panel(Box(rect, "BottomEdge", edge, size.y - edge, size.x - edge, edge), lower);
-            Panel(Box(rect, "RightEdge", size.x - edge, edge, edge, size.y - edge * 2), lower);
+            Border(rect, "TopEdge", upper, new Vector2(0, 1), Vector2.one, new Vector2(0, -edge), Vector2.zero);
+            Border(rect, "LeftEdge", upper, Vector2.zero, new Vector2(0, 1), Vector2.zero, new Vector2(edge, 0));
+            Border(rect, "BottomEdge", lower, Vector2.zero, new Vector2(1, 0), new Vector2(edge, 0), new Vector2(0, edge));
+            Border(rect, "RightEdge", lower, new Vector2(1, 0), Vector2.one, new Vector2(-edge, edge), new Vector2(0, -edge));
             return image;
+        }
+
+        private void Border(RectTransform parent, string name, Color color, Vector2 anchorMin, Vector2 anchorMax,
+            Vector2 offsetMin, Vector2 offsetMax)
+        {
+            RectTransform edge = Box(parent, name, 0, 0, 0, 0);
+            edge.anchorMin = anchorMin;
+            edge.anchorMax = anchorMax;
+            edge.offsetMin = offsetMin;
+            edge.offsetMax = offsetMax;
+            Panel(edge, color);
+        }
+
+        internal static void Place(RectTransform rect, Rect bounds)
+        {
+            rect.anchoredPosition = new Vector2(bounds.x, -bounds.y);
+            rect.sizeDelta = bounds.size;
         }
 
         internal TextMeshProUGUI Label(Transform parent, string name, string text, Rect bounds, float size,
