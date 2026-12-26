@@ -104,17 +104,28 @@ namespace NewYearHustle
             Render();
         }
 
-        internal bool Advance(int minute)
+        internal (bool NewMessage, bool NewCall) Advance(int minute)
         {
-            int before = arrived;
+            bool newMessage = false;
+            bool newCall = false;
             while (arrived < Agenda.Length && minute >= Agenda[arrived].Minute)
+            {
+                if (Agenda[arrived].Call)
+                {
+                    newCall = true;
+                }
+                else
+                {
+                    selected = arrived;
+                    newMessage = true;
+                }
+
                 arrived++;
+            }
 
-            if (arrived == before)
-                return false;
-
-            Render();
-            return true;
+            if (newMessage || newCall)
+                Render();
+            return (newMessage, newCall);
         }
 
         internal void MarkSeen() => read = arrived;

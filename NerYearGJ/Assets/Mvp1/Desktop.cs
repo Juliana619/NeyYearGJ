@@ -461,10 +461,8 @@ namespace NewYearHustle
                 row.Brief.Reset();
             ClearHeldItem();
             chat.Reset();
-            chat.Advance(shift.Minute);
             ResetWindows();
-            feedback.text = "Открой Nasana с рабочего стола, чтобы увидеть заказы. Для мержа перетащи один предмет на другой. В Puddle есть сообщение.";
-            Refresh();
+            RefreshWithChat("Открой Nasana с рабочего стола, чтобы увидеть заказы. Для мержа перетащи один предмет на другой.");
         }
 
         private void ResetWindows()
@@ -720,9 +718,20 @@ namespace NewYearHustle
             if (shift.Overdue > previousOverdue)
                 result = "Вышел срок заказа. " + result;
 
-            if (shift.Phase == ShiftPhase.Playing && chat.Advance(shift.Minute))
-                result += chat.HasIncomingCall ? " Звонок в Puddle." : " Новое сообщение в Puddle.";
-            feedback.text = result;
+            RefreshWithChat(result);
+        }
+
+        private void RefreshWithChat(string result)
+        {
+            var (newMessage, newCall) = shift.Phase == ShiftPhase.Playing ? chat.Advance(shift.Minute) : (false, false);
+            if (newMessage)
+            {
+                feedback.text = result + " Новое сообщение в Puddle.";
+                ChangeWindow(WindowId.Puddle, WindowState.Open);
+                return;
+            }
+
+            feedback.text = newCall ? result + " Звонок в Puddle." : result;
             Refresh();
         }
 
