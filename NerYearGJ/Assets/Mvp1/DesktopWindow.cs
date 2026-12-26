@@ -7,6 +7,7 @@ namespace NewYearHustle
     internal sealed class DesktopWindow
     {
         private const int TitleHeight = 30;
+        private const float SnapDistance = 16;
 
         private readonly RectTransform workspace;
         private readonly RectTransform titleBar;
@@ -15,6 +16,7 @@ namespace NewYearHustle
         private readonly Rect initialRect;
         private readonly GameObject restoreGlyph;
         private Rect restoredRect;
+        private Vector2 dragPosition;
         private bool maximized;
 
         internal DesktopWindow(RectTransform workspace, DesktopUi ui, string title, Rect initialRect,
@@ -37,7 +39,7 @@ namespace NewYearHustle
             float titleLeft = drawIcon == null ? 10 : 34;
             titleLabel = ui.Label(titleBar, "Title", title, new Rect(titleLeft, 3, initialRect.width - 135, 24),
                 17, Palette.White, true);
-            titleBar.gameObject.AddComponent<WindowTitleDrag>().Initialize(workspace, focus, MoveBy);
+            titleBar.gameObject.AddComponent<WindowTitleDrag>().Initialize(workspace, focus, BeginMove, MoveBy);
 
             RectTransform closeButton = AddControl(ui, "Close", -28, close);
             for (int i = 0; i < 2; i++)
@@ -91,14 +93,27 @@ namespace NewYearHustle
             titleBar.sizeDelta = new Vector2(rect.width - 8, TitleHeight);
         }
 
+        private void BeginMove() => dragPosition = restoredRect.position;
+
         private void MoveBy(Vector2 delta)
         {
             if (maximized)
                 return;
 
-            restoredRect.x = Mathf.Clamp(restoredRect.x + delta.x, 0, workspace.sizeDelta.x - restoredRect.width);
-            restoredRect.y = Mathf.Clamp(restoredRect.y - delta.y, 0, workspace.sizeDelta.y - TitleHeight - 8);
+            float right = Mathf.Max(0, workspace.rect.width - restoredRect.width);
+            float bottom = Mathf.Max(0, workspace.rect.height - restoredRect.height);
+            dragPosition.x = Mathf.Clamp(dragPosition.x + delta.x, 0, right);
+            dragPosition.y = Mathf.Clamp(dragPosition.y - delta.y, 0, workspace.rect.height - TitleHeight - 8);
+            restoredRect.position = new Vector2(SnapToEdge(dragPosition.x, right), SnapToEdge(dragPosition.y, bottom));
             ApplyBounds(restoredRect);
+        }
+
+        private static float SnapToEdge(float position, float farEdge)
+        {
+            if (position <= SnapDistance)
+                return 0;
+
+            return Mathf.Abs(position - farEdge) <= SnapDistance ? farEdge : position;
         }
 
         internal void SetState(WindowState state)

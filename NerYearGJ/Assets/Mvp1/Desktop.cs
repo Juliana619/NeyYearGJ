@@ -87,6 +87,7 @@ namespace NewYearHustle
             ui = new DesktopUi(font);
             itemArt = new ItemArt(itemSprites);
             BuildCanvas();
+            BuildShortcuts();
             BuildBoard();
             BuildOrders();
             BuildPuddle();
@@ -97,7 +98,7 @@ namespace NewYearHustle
             taskbar = new DesktopTaskbar(root, ui, ClickTaskbarTab, window => ChangeWindow(window, WindowState.Open),
                 () => Apply(shift.TakeBreak));
             BuildOverlay();
-            FocusWindow(WindowId.Board);
+            ResetWindows();
             Refresh();
         }
 
@@ -118,6 +119,32 @@ namespace NewYearHustle
             ui.Panel(root, Palette.Wallpaper);
             workspace = DesktopUi.Box(root, "DesktopArea", 0, 0, Width, WorkHeight);
             workspace.gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
+        }
+
+        private void BuildShortcuts()
+        {
+            const int shortcutWidth = 94;
+            const int shortcutHeight = 76;
+            const int iconSize = 36;
+            var desktop = DesktopUi.Box(workspace, "Shortcuts", 0, 0, Width, WorkHeight);
+            for (int i = 0; i < windows.Length; i++)
+            {
+                WindowId window = (WindowId)i;
+                string title = DesktopTaskbar.TitleFor(window);
+                var shortcut = DesktopUi.Box(desktop, $"{title}Shortcut", 846 + i * 102, 24, shortcutWidth, shortcutHeight);
+                var button = ui.Button(shortcut, Color.white, () => ChangeWindow(window, WindowState.Open),
+                    out _, bevel: false);
+                var colors = button.colors;
+                colors.normalColor = colors.selectedColor = Palette.Wallpaper;
+                colors.highlightedColor = Palette.PineLight;
+                colors.pressedColor = Palette.Pine;
+                button.colors = colors;
+
+                DesktopTaskbar.DrawProgramIcon(ui, shortcut, window, (shortcutWidth - iconSize) / 2, 8, iconSize);
+                ui.Label(shortcut, "Caption", title, new Rect(0, 49, shortcutWidth, 23), 16, Palette.White,
+                    true, TextAlignmentOptions.Center);
+                shortcut.gameObject.AddComponent<DesktopShortcutDrag>().Initialize(desktop);
+            }
         }
 
         private RectTransform BuildWindow(WindowId window, Rect bounds)
@@ -246,7 +273,6 @@ namespace NewYearHustle
             RectTransform content = BuildWindow(WindowId.Puddle, new Rect(722, 112, 536, 470));
             chat = new PuddleChat(content, ui, RefreshWindows);
             chat.Reset();
-            windows[(int)WindowId.Puddle].SetState(WindowState.Minimized);
         }
 
         private void BuildGeneratorHelp()
@@ -434,16 +460,20 @@ namespace NewYearHustle
             foreach (OrderRow row in orders)
                 row.Brief.Reset();
             ClearHeldItem();
-            ClearTooltip();
-            generatorHelp.Reset(WindowState.Closed);
-            for (int i = 0; i < windows.Length; i++)
-                windows[i].Reset((WindowId)i == WindowId.Puddle ? WindowState.Minimized : WindowState.Open);
             chat.Reset();
             chat.Advance(shift.Minute);
+            ResetWindows();
+            feedback.text = "Открой Nasana с рабочего стола, чтобы увидеть заказы. Для мержа перетащи один предмет на другой. В Puddle есть сообщение.";
+            Refresh();
+        }
+
+        private void ResetWindows()
+        {
+            generatorHelp.Reset(WindowState.Closed);
+            for (int i = 0; i < windows.Length; i++)
+                windows[i].Reset((WindowId)i == WindowId.Board ? WindowState.Open : WindowState.Minimized);
             taskbar.SetLauncher(false);
             FocusWindow(WindowId.Board);
-            feedback.text = "Выбери генератор и перетащи один предмет на другой. В Puddle есть сообщение.";
-            Refresh();
         }
 
         private bool WindowIsOpen(WindowId window) => windows[(int)window].IsOpen;
@@ -490,7 +520,7 @@ namespace NewYearHustle
             }
 
             if (state == WindowState.Closed)
-                feedback.text = $"Открой {DesktopTaskbar.TitleFor(window)} через меню «Пуск».";
+                feedback.text = $"Открой {DesktopTaskbar.TitleFor(window)} с рабочего стола или через меню «Пуск».";
             Refresh();
         }
 

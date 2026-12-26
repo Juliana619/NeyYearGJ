@@ -111,9 +111,12 @@ namespace NewYearHustle
             _ => "Puddle"
         };
 
-        internal static void DrawProgramIcon(DesktopUi ui, RectTransform parent, WindowId window, float x, float y)
+        internal static void DrawProgramIcon(DesktopUi ui, RectTransform parent, WindowId window, float x, float y,
+            float size = 18)
         {
             var icon = DesktopUi.Box(parent, "ProgramIcon", x, y, 18, 18);
+            float scale = size / 18;
+            icon.localScale = new Vector3(scale, scale, 1);
             switch (window)
             {
                 case WindowId.Board:

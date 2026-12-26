@@ -8,14 +8,16 @@ namespace NewYearHustle
     {
         private RectTransform workspace;
         private Action focus;
+        private Action beginMove;
         private Action<Vector2> move;
         private Vector2 last;
         private bool moving;
 
-        internal void Initialize(RectTransform workspace, Action focus, Action<Vector2> move)
+        internal void Initialize(RectTransform workspace, Action focus, Action beginMove, Action<Vector2> move)
         {
             this.workspace = workspace;
             this.focus = focus;
+            this.beginMove = beginMove;
             this.move = move;
         }
 
@@ -29,12 +31,16 @@ namespace NewYearHustle
         {
             moving = eventData.button == PointerEventData.InputButton.Left
                 && eventData.pointerPressRaycast.gameObject == gameObject
-                && RectTransformUtility.ScreenPointToLocalPointInRectangle(workspace, eventData.pressPosition, null, out last);
+                && RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                    workspace, eventData.pressPosition, eventData.pressEventCamera, out last);
+            if (moving)
+                beginMove();
         }
 
         public void OnDrag(PointerEventData eventData)
         {
-            if (!moving || !RectTransformUtility.ScreenPointToLocalPointInRectangle(workspace, eventData.position, null, out Vector2 now))
+            if (!moving || !RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                workspace, eventData.position, eventData.pressEventCamera, out Vector2 now))
                 return;
 
             move(now - last);
