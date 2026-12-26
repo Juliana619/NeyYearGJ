@@ -25,7 +25,7 @@ namespace NewYearHustle
             border = ui.Panel(Bounds, Palette.Line, true);
             tile = ui.Panel(DesktopUi.Box(Bounds, "Tile", 2, 2, width - 4, height - 4), Palette.Empty);
             dot = DesktopUi.Box(Bounds, "GridDot", width / 2 - 2, height / 2 - 2, 4, 4).gameObject;
-            ui.Panel((RectTransform)dot.transform, Palette.Line, corners: false);
+            ui.Panel((RectTransform)dot.transform, Palette.Line);
             label = ui.Label(Bounds, "Item", "", new Rect(4, 4, width - 8, height - 8),
                 16, Palette.Ink, true, TextAlignmentOptions.Center);
         }

@@ -9,13 +9,15 @@ namespace NewYearHustle
         internal static readonly Color Ink = new Color32(23, 45, 37, 255);
         internal static readonly Color Pine = new Color32(26, 58, 46, 255);
         internal static readonly Color PineLight = new Color32(45, 81, 65, 255);
+        internal static readonly Color Wallpaper = new Color32(68, 109, 91, 255);
+        internal static readonly Color InactiveTitle = new Color32(83, 112, 98, 255);
         internal static readonly Color Desktop = new Color32(220, 232, 223, 255);
         internal static readonly Color Paper = new Color32(248, 248, 239, 255);
         internal static readonly Color White = new Color32(255, 255, 250, 255);
-        internal static readonly Color Line = new Color32(211, 224, 214, 255);
+        internal static readonly Color Line = new Color32(200, 215, 203, 255);
+        internal static readonly Color Edge = new Color32(86, 109, 94, 255);
         internal static readonly Color Empty = new Color32(234, 241, 232, 255);
         internal static readonly Color Muted = new Color32(70, 93, 82, 255);
-        internal static readonly Color SoftText = new Color32(192, 213, 198, 255);
         internal static readonly Color Gold = new Color32(251, 199, 110, 255);
         internal static readonly Color Warm = new Color32(254, 226, 190, 255);
         internal static readonly Color Warning = new Color32(136, 58, 32, 255);
@@ -24,7 +26,7 @@ namespace NewYearHustle
         internal static readonly Color Material = new Color32(248, 227, 181, 255);
         internal static readonly Color Phenomenon = new Color32(207, 231, 240, 255);
         internal static readonly Color Product = new Color32(230, 222, 243, 255);
-        internal static readonly Color Scrim = new Color32(16, 36, 29, 215);
+        internal static readonly Color Scrim = new Color32(16, 36, 29, 185);
 
         internal static Color ItemColor(Item item) => item switch
         {
@@ -39,37 +41,10 @@ namespace NewYearHustle
     internal sealed class DesktopUi
     {
         private readonly TMP_FontAsset font;
-        private readonly Texture2D shape;
-        private readonly Sprite rounded;
 
         internal DesktopUi(TMP_FontAsset font)
         {
             this.font = font;
-            const int size = 32;
-            const int radius = 10;
-
-            shape = new Texture2D(size, size, TextureFormat.RGBA32, false)
-            {
-                name = "Rounded desktop panel",
-                wrapMode = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Bilinear
-            };
-            Color32[] pixels = new Color32[size * size];
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
-                {
-                    float dx = Mathf.Max(0, Mathf.Abs(x + 0.5f - size * 0.5f) - (size * 0.5f - radius));
-                    float dy = Mathf.Max(0, Mathf.Abs(y + 0.5f - size * 0.5f) - (size * 0.5f - radius));
-                    byte alpha = (byte)Mathf.RoundToInt(255 * Mathf.Clamp01(radius + 0.5f - Mathf.Sqrt(dx * dx + dy * dy)));
-                    pixels[y * size + x] = new Color32(255, 255, 255, alpha);
-                }
-            }
-
-            shape.SetPixels32(pixels);
-            shape.Apply(false, true);
-            rounded = Sprite.Create(shape, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100,
-                0, SpriteMeshType.FullRect, new Vector4(radius, radius, radius, radius));
         }
 
         internal static RectTransform Box(Transform parent, string name, float x, float y, float width, float height)
@@ -82,17 +57,25 @@ namespace NewYearHustle
             return rect;
         }
 
-        internal UnityEngine.UI.Image Panel(RectTransform rect, Color color, bool input = false, bool corners = true)
+        internal UnityEngine.UI.Image Panel(RectTransform rect, Color color, bool input = false)
         {
             var image = rect.gameObject.AddComponent<UnityEngine.UI.Image>();
             image.color = color;
             image.raycastTarget = input;
-            if (corners)
-            {
-                image.sprite = rounded;
-                image.type = UnityEngine.UI.Image.Type.Sliced;
-            }
+            return image;
+        }
 
+        internal UnityEngine.UI.Image Frame(RectTransform rect, Color color, bool input = false, bool inset = false)
+        {
+            var image = Panel(rect, color, input);
+            Vector2 size = rect.sizeDelta;
+            Color upper = inset ? Palette.Edge : Palette.White;
+            Color lower = inset ? Palette.White : Palette.Edge;
+            const float edge = 2;
+            Panel(Box(rect, "TopEdge", 0, 0, size.x, edge), upper);
+            Panel(Box(rect, "LeftEdge", 0, edge, edge, size.y - edge), upper);
+            Panel(Box(rect, "BottomEdge", edge, size.y - edge, size.x - edge, edge), lower);
+            Panel(Box(rect, "RightEdge", size.x - edge, edge, edge, size.y - edge * 2), lower);
             return image;
         }
 
@@ -115,28 +98,23 @@ namespace NewYearHustle
             return label;
         }
 
-        internal UnityEngine.UI.Button Button(RectTransform rect, Color color, Action pressed, out UnityEngine.UI.Image image)
+        internal UnityEngine.UI.Button Button(RectTransform rect, Color color, Action pressed, out UnityEngine.UI.Image image,
+            bool bevel = true)
         {
-            image = Panel(rect, color, true);
+            image = bevel ? Frame(rect, color, input: true) : Panel(rect, color, input: true);
             var button = rect.gameObject.AddComponent<UnityEngine.UI.Button>();
             button.targetGraphic = image;
             button.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.None };
             var colors = button.colors;
             colors.normalColor = Color.white;
-            colors.highlightedColor = new Color32(240, 248, 242, 255);
+            colors.highlightedColor = new Color32(242, 249, 242, 255);
             colors.selectedColor = Color.white;
-            colors.pressedColor = new Color32(216, 228, 219, 255);
+            colors.pressedColor = new Color32(204, 220, 208, 255);
             colors.disabledColor = new Color32(205, 215, 210, 255);
-            colors.fadeDuration = 0.08f;
+            colors.fadeDuration = 0.06f;
             button.colors = colors;
             button.onClick.AddListener(() => pressed());
             return button;
-        }
-
-        internal void Dispose()
-        {
-            UnityEngine.Object.Destroy(rounded);
-            UnityEngine.Object.Destroy(shape);
         }
     }
 }
