@@ -1,0 +1,257 @@
+using System;
+
+namespace NewYearHustle
+{
+    internal enum Item
+    {
+        Empty,
+        Person,
+        Wax,
+        Glass,
+        Snow,
+        Fire,
+        Snowman,
+        Candle,
+        Lantern
+    }
+
+    internal enum Generator
+    {
+        People,
+        Materials,
+        Phenomena
+    }
+
+    internal enum OrderStatus
+    {
+        Open,
+        Delivered,
+        Overdue
+    }
+
+    internal enum ShiftPhase
+    {
+        Ready,
+        Playing,
+        Won,
+        Lost
+    }
+
+    internal readonly struct Order
+    {
+        internal Order(Item product, int deadline)
+        {
+            Product = product;
+            Deadline = deadline;
+        }
+
+        internal Item Product { get; }
+        internal int Deadline { get; }
+    }
+
+    internal sealed class Shift
+    {
+        internal const int Columns = 7;
+        internal const int Rows = 5;
+        internal const int SlotCount = Columns * Rows;
+        internal const int MaxEnergy = 6;
+        internal const int MaxOverdue = 3;
+        internal const int DrawMinutes = 10;
+        internal const int MergeMinutes = 30;
+        internal const int BreakMinutes = 45;
+        internal const int BreakEnergy = 3;
+        internal const int GeneratorCount = 3;
+
+        private static readonly Item[][] Supplies =
+        {
+            new[] { Item.Person },
+            new[] { Item.Wax, Item.Glass },
+            new[] { Item.Snow, Item.Fire, Item.Fire }
+        };
+
+        private static readonly (Item First, Item Second, Item Product)[] Recipes =
+        {
+            (Item.Person, Item.Snow, Item.Snowman),
+            (Item.Wax, Item.Fire, Item.Candle),
+            (Item.Candle, Item.Glass, Item.Lantern)
+        };
+
+        private static readonly Order[] Orders =
+        {
+            new Order(Item.Snowman, 10 * 60 + 30),
+            new Order(Item.Candle, 12 * 60),
+            new Order(Item.Lantern, 14 * 60 + 30)
+        };
+
+        private readonly Item[] board = new Item[SlotCount];
+        private readonly int[] supplyPositions = new int[GeneratorCount];
+        private readonly OrderStatus[] statuses = new OrderStatus[Orders.Length];
+
+        internal ShiftPhase Phase { get; private set; }
+        internal int Minute { get; private set; } = 9 * 60;
+        internal int Energy { get; private set; } = MaxEnergy;
+        internal int Occupied { get; private set; }
+        internal int Delivered { get; private set; }
+        internal int Overdue { get; private set; }
+
+        internal static int OrderCount => Orders.Length;
+
+        internal static Order OrderAt(int index) => Orders[index];
+        internal OrderStatus StatusAt(int index) => statuses[index];
+        internal Item ItemAt(int index) => board[index];
+
+        internal void Begin()
+        {
+            if (Phase == ShiftPhase.Ready)
+                Phase = ShiftPhase.Playing;
+        }
+
+        internal Item NextItem(Generator generator)
+        {
+            int index = (int)generator;
+            return Supplies[index][supplyPositions[index]];
+        }
+
+        internal string Draw(Generator generator)
+        {
+            if (Phase != ShiftPhase.Playing)
+                return "Смена завершена.";
+
+            if (Energy == 0)
+                return "Энергия закончилась. Возьми перерыв.";
+
+            int slot = Array.IndexOf(board, Item.Empty);
+            if (slot < 0)
+                return "Доска заполнена. Освободи клетку на доске.";
+
+            int index = (int)generator;
+            Item item = NextItem(generator);
+            supplyPositions[index] = (supplyPositions[index] + 1) % Supplies[index].Length;
+            board[slot] = item;
+            Energy--;
+            Occupied++;
+            Advance(DrawMinutes);
+            return $"На доске появился предмет «{Name(item)}».";
+        }
+
+        internal string MoveOrMerge(int from, int to)
+        {
+            if (Phase != ShiftPhase.Playing || from == to || board[from] == Item.Empty)
+                return "Выбери предмет на доске.";
+
+            Item first = board[from];
+            Item second = board[to];
+            if (second == Item.Empty)
+            {
+                board[from] = Item.Empty;
+                board[to] = first;
+                return "Предмет перемещён.";
+            }
+
+            foreach (var recipe in Recipes)
+            {
+                bool matches = first == recipe.First && second == recipe.Second
+                    || first == recipe.Second && second == recipe.First;
+                if (!matches)
+                    continue;
+
+                board[from] = Item.Empty;
+                board[to] = recipe.Product;
+                Occupied--;
+                Advance(MergeMinutes);
+                return $"Готово — {Name(recipe.Product)}. Мерж занял {MergeMinutes} мин.";
+            }
+
+            return "Для этой пары нет рецепта. Посмотри сочетания в карточках заказов.";
+        }
+
+        internal string Submit(int slot, int orderIndex)
+        {
+            if (Phase != ShiftPhase.Playing || statuses[orderIndex] != OrderStatus.Open)
+                return "Этот заказ уже закрыт.";
+
+            Item product = Orders[orderIndex].Product;
+            if (board[slot] != product)
+                return $"Для этого заказа нужен предмет «{Name(product)}».";
+
+            board[slot] = Item.Empty;
+            Occupied--;
+            statuses[orderIndex] = OrderStatus.Delivered;
+            Delivered++;
+            ResolveShift();
+            return $"Заказ «{Name(product)}» сдан.";
+        }
+
+        internal string Discard(int slot)
+        {
+            if (Phase != ShiftPhase.Playing || board[slot] == Item.Empty)
+                return "Выбери предмет для корзины.";
+
+            board[slot] = Item.Empty;
+            Occupied--;
+            return "Предмет отправлен в корзину.";
+        }
+
+        internal string TakeBreak()
+        {
+            if (Phase != ShiftPhase.Playing)
+                return "Смена завершена.";
+
+            int recovered = Math.Min(BreakEnergy, MaxEnergy - Energy);
+            Energy += recovered;
+            Advance(BreakMinutes);
+            return recovered > 0
+                ? $"Перерыв занял {BreakMinutes} мин. Энергия +{recovered}."
+                : $"Прошло {BreakMinutes} мин. Энергия уже полная.";
+        }
+
+        private void Advance(int minutes)
+        {
+            Minute += minutes;
+            for (int i = 0; i < Orders.Length; i++)
+            {
+                if (statuses[i] == OrderStatus.Open && Minute > Orders[i].Deadline)
+                {
+                    statuses[i] = OrderStatus.Overdue;
+                    Overdue++;
+                }
+            }
+
+            ResolveShift();
+        }
+
+        private void ResolveShift()
+        {
+            if (Overdue >= MaxOverdue)
+                Phase = ShiftPhase.Lost;
+            else if (Delivered + Overdue == Orders.Length)
+                Phase = ShiftPhase.Won;
+        }
+
+        internal static string Clock(int minute) => $"{minute / 60:00}:{minute % 60:00}";
+
+        internal static string RecipeFor(Item product)
+        {
+            foreach (var recipe in Recipes)
+            {
+                if (recipe.Product == product)
+                    return $"{Name(recipe.First)} + {Name(recipe.Second)}";
+            }
+
+            return string.Empty;
+        }
+
+        internal static string Name(Item item) => item switch
+        {
+            Item.Person => "Человек",
+            Item.Wax => "Воск",
+            Item.Glass => "Стекло",
+            Item.Snow => "Снег",
+            Item.Fire => "Огонь",
+            Item.Snowman => "Снеговик",
+            Item.Candle => "Свеча",
+            Item.Lantern => "Новогодний фонарик",
+            _ => string.Empty
+        };
+    }
+}
