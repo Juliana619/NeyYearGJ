@@ -136,7 +136,7 @@ namespace NewYearHustle
             var itemTile = DesktopUi.Box(delivery, "ItemTile", 8, 8, 36, 36);
             ui.Frame(itemTile, Palette.Product, inset: true);
             deliveredIcon = ui.Panel(DesktopUi.Box(itemTile, "Icon", 4, 4, 28, 28), Color.white);
-            ui.Label(delivery, "Label", "Сданный предмет", new Rect(54, 6, DescriptionWidth - 64, 17), 13, Palette.Muted);
+            ui.Label(delivery, "Label", "прикрепленный объект", new Rect(54, 6, DescriptionWidth - 64, 17), 13, Palette.Muted);
             deliveredName = ui.Label(delivery, "ItemName", "", new Rect(54, 23, DescriptionWidth - 64, 22), 16, Palette.Ink, true);
 
             description = ui.Label(details, "Description", "", new Rect(12, DescriptionTop, DescriptionWidth, 0), 16,
@@ -332,7 +332,7 @@ namespace NewYearHustle
                 for (int i = 0; i < rows.Length; i++)
                 {
                     RectTransform card = rows[i].Bounds;
-                    if (card.gameObject.activeInHierarchy && shift.StatusAt(i) != OrderStatus.Delivered
+                    if (card.gameObject.activeInHierarchy && shift.CanDeliver(i)
                         && RectTransformUtility.RectangleContainsScreenPoint(card, position))
                     {
                         index = i;
@@ -439,7 +439,7 @@ namespace NewYearHustle
                 itemArt.Render(deliveredIcon, item);
             }
 
-            bool canSubmit = shift.Phase == ShiftPhase.Playing && status == OrderStatus.Open;
+            bool canSubmit = shift.CanDeliver(expandedOrder);
             if (submitButton.gameObject.activeSelf != canSubmit)
             {
                 submitButton.gameObject.SetActive(canSubmit);

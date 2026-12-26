@@ -101,6 +101,7 @@ namespace NewYearHustle
 
         internal static Order OrderAt(int index) => Orders[index];
         internal OrderStatus StatusAt(int index) => statuses[index];
+        internal bool CanDeliver(int index) => Phase == ShiftPhase.Playing && statuses[index] != OrderStatus.Delivered;
         internal Item DeliveredItemAt(int index) => deliveredItems[index];
         internal Item ItemAt(int index) => board[index];
 
@@ -111,6 +112,17 @@ namespace NewYearHustle
         }
 
         internal static ReadOnlySpan<Item> PossibleItems(Generator generator) => Supplies[(int)generator];
+
+        internal static Item HintIngredientFor(Item product, bool useSecondIngredient)
+        {
+            foreach (var recipe in Recipes)
+            {
+                if (recipe.Product == product)
+                    return useSecondIngredient ? recipe.Second : recipe.First;
+            }
+
+            return Item.Empty;
+        }
 
         internal Item NextItem(Generator generator)
         {
@@ -173,7 +185,7 @@ namespace NewYearHustle
 
         internal string Submit(int slot, int orderIndex)
         {
-            if (Phase != ShiftPhase.Playing || statuses[orderIndex] != OrderStatus.Open)
+            if (!CanDeliver(orderIndex))
                 return "Этот заказ уже закрыт.";
 
             Order order = Orders[orderIndex];
@@ -182,13 +194,14 @@ namespace NewYearHustle
                 return order.ShowDeliveryHint ? $"Для этого заказа нужен предмет «{Name(product)}»."
                     : "Этот предмет не подходит для задачи.";
 
+            bool late = statuses[orderIndex] == OrderStatus.Overdue;
             deliveredItems[orderIndex] = board[slot];
             board[slot] = Item.Empty;
             Occupied--;
             statuses[orderIndex] = OrderStatus.Delivered;
             Delivered++;
             ResolveShift();
-            return $"Заказ «{Name(product)}» сдан.";
+            return late ? $"Заказ «{Name(product)}» сдан с опозданием." : $"Заказ «{Name(product)}» сдан.";
         }
 
         internal string Discard(int slot)
@@ -233,7 +246,7 @@ namespace NewYearHustle
         {
             if (Overdue >= MaxOverdue)
                 Phase = ShiftPhase.Lost;
-            else if (Delivered + Overdue == Orders.Length)
+            else if (Delivered == Orders.Length)
                 Phase = ShiftPhase.Won;
         }
 

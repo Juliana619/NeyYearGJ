@@ -346,6 +346,7 @@ namespace NewYearHustle
 
         private void Update()
         {
+            chat?.UpdateBusy(Time.realtimeSinceStartupAsDouble);
             if (hoveredSlot < 0)
                 return;
             if (shift.ItemAt(hoveredSlot) != hoveredItem)
@@ -605,7 +606,7 @@ namespace NewYearHustle
 
         private void SubmitSelectedItem(int order)
         {
-            if (selected < 0 || order < 0 || shift.Phase != ShiftPhase.Playing || shift.StatusAt(order) != OrderStatus.Open)
+            if (selected < 0 || order < 0 || !shift.CanDeliver(order))
                 return;
 
             int slot = selected;
@@ -670,6 +671,7 @@ namespace NewYearHustle
                 cells[i].Render(shift.ItemAt(i), selected == i, dragSource == i);
 
             nasana.Render(shift, selected, dragSource >= 0 ? dragSource : selected);
+            chat.RefreshOrders(shift);
 
             RenderOverlay();
         }
@@ -682,7 +684,7 @@ namespace NewYearHustle
             {
                 case ShiftPhase.Ready:
                     overlayTitle.text = "Новогодняя суета";
-                    overlayMessage.text = "Собери три заказа на доске и сдай их к сроку. Время идёт от действий. Третья просрочка завершает смену.";
+                    overlayMessage.text = "Собери и сдай три заказа, включая просроченные. Время идёт от действий. Третья просрочка завершает смену.";
                     overlayButton.text = "Начать смену";
                     break;
                 case ShiftPhase.Won:
