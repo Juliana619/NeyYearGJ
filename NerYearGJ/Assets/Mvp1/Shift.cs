@@ -12,7 +12,14 @@ namespace NewYearHustle
         Fire,
         Snowman,
         Candle,
-        Lantern
+        Lantern,
+        Metal,
+        Plant,
+        Sugar,
+        MythicalCreature,
+        TinSoldier,
+        SugaredCranberries,
+        FireBreathingDragon
     }
 
     internal enum Generator
@@ -70,23 +77,29 @@ namespace NewYearHustle
 
         private static readonly Item[][] Supplies =
         {
-            new[] { Item.Person },
-            new[] { Item.Wax, Item.Glass },
-            new[] { Item.Snow, Item.Fire, Item.Fire }
+            new[] { Item.Person, Item.Person, Item.Plant, Item.MythicalCreature },
+            new[] { Item.Wax, Item.Glass, Item.Wax, Item.Metal, Item.Sugar },
+            new[] { Item.Snow, Item.Fire, Item.Fire, Item.Fire }
         };
 
         private static readonly (Item First, Item Second, Item Product)[] Recipes =
         {
             (Item.Person, Item.Snow, Item.Snowman),
             (Item.Wax, Item.Fire, Item.Candle),
-            (Item.Candle, Item.Glass, Item.Lantern)
+            (Item.Candle, Item.Glass, Item.Lantern),
+            (Item.Person, Item.Metal, Item.TinSoldier),
+            (Item.Plant, Item.Sugar, Item.SugaredCranberries),
+            (Item.MythicalCreature, Item.Fire, Item.FireBreathingDragon)
         };
 
         private static readonly Order[] Orders =
         {
             new Order(Item.Snowman, 10 * 60 + 30, showDeliveryHint: true),
             new Order(Item.Candle, 12 * 60),
-            new Order(Item.Lantern, 14 * 60 + 30)
+            new Order(Item.Lantern, 14 * 60 + 30),
+            new Order(Item.TinSoldier, 15 * 60 + 30),
+            new Order(Item.SugaredCranberries, 16 * 60 + 30),
+            new Order(Item.FireBreathingDragon, 18 * 60)
         };
 
         private readonly Item[] board = new Item[SlotCount];
@@ -286,6 +299,13 @@ namespace NewYearHustle
             Item.Snowman => "Снеговик",
             Item.Candle => "Свеча",
             Item.Lantern => "Новогодний фонарик",
+            Item.Metal => "Металл",
+            Item.Plant => "Растение",
+            Item.Sugar => "Сахар",
+            Item.MythicalCreature => "Мифическое существо",
+            Item.TinSoldier => "Оловянный солдатик",
+            Item.SugaredCranberries => "Клюква в сахаре",
+            Item.FireBreathingDragon => "Огнедышащий дракончик",
             _ => string.Empty
         };
     }

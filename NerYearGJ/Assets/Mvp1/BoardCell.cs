@@ -34,7 +34,15 @@ namespace NewYearHustle
                 13, Palette.Ink, true, TextAlignmentOptions.Center);
         }
 
-        internal static string ShortName(Item item) => item == Item.Lantern ? "Фонарик" : Shift.Name(item);
+        internal static string ShortName(Item item) => item switch
+        {
+            Item.Lantern => "Фонарик",
+            Item.MythicalCreature => "Существо",
+            Item.TinSoldier => "Солдатик",
+            Item.SugaredCranberries => "Клюква",
+            Item.FireBreathingDragon => "Дракончик",
+            _ => Shift.Name(item)
+        };
 
         internal void Render(Item item, bool selected, bool lifted)
         {

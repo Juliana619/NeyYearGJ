@@ -13,7 +13,7 @@ namespace NewYearHustle
         private const int WorkHeight = 622;
         private const int CellGap = 6;
         private const float TooltipDelay = 0.6f;
-        private static readonly string[] GeneratorNames = { "Кто", "Материалы", "Явления" };
+        private static readonly string[] GeneratorNames = { "Существа и растения", "Материалы", "Явления" };
 
         [SerializeField] private TMP_FontAsset font;
         [SerializeField] private ItemSpriteOverride[] itemSprites;
@@ -163,6 +163,9 @@ namespace NewYearHustle
                 supplyButtons[i] = ui.Button(button, supplyColors[i], () => DrawItem(kind), out _);
                 ui.Label(button, "Generator", GeneratorNames[i], new Rect(12, 4, 192, 20), 13, Palette.Muted);
                 supplyNames[i] = ui.Label(button, "NextItem", "", new Rect(12, 22, 192, 29), 19, Palette.Ink, true);
+                supplyNames[i].enableAutoSizing = true;
+                supplyNames[i].fontSizeMin = 14;
+                supplyNames[i].fontSizeMax = 19;
 
                 var help = DesktopUi.Box(board, kind + "Help", x + 217, 67, 37, 57);
                 ui.Button(help, supplyColors[i], () => OpenGeneratorHelp(kind), out _);
@@ -216,7 +219,7 @@ namespace NewYearHustle
             const int helpWidth = 382;
             const int columns = 3;
             const int tileWidth = 114;
-            const int tileHeight = 97;
+            const int tileHeight = 105;
             int capacity = 0;
             generatorItems = new Item[Shift.GeneratorCount][];
             for (int i = 0; i < generatorItems.Length; i++)
@@ -244,8 +247,9 @@ namespace NewYearHustle
                 var tile = DesktopUi.Box(card, "Tile", 24, 0, 66, 66);
                 ui.Frame(tile, Palette.Empty, inset: true);
                 var icon = ui.Panel(DesktopUi.Box(tile, "Icon", 9, 9, 48, 48), Color.white);
-                var caption = ui.Label(card, "Name", "", new Rect(3, 67, 108, 25), 14, Palette.Ink, true,
+                var caption = ui.Label(card, "Name", "", new Rect(3, 67, 108, tileHeight - 67), 13, Palette.Ink, true,
                     TextAlignmentOptions.Center);
+                caption.textWrappingMode = TextWrappingModes.Normal;
                 helpTiles[i] = new HelpTile { Bounds = card, Icon = icon, Caption = caption };
             }
 
@@ -687,7 +691,7 @@ namespace NewYearHustle
             {
                 case ShiftPhase.Ready:
                     overlayTitle.text = "Новогодняя суета";
-                    overlayMessage.text = "Собери и сдай три заказа, включая просроченные. Время идёт от действий. Третья просрочка завершает смену.";
+                    overlayMessage.text = "Собери и сдай все заказы, включая просроченные. Время идёт от действий. Третья просрочка завершает смену.";
                     overlayButton.text = "Начать смену";
                     break;
                 case ShiftPhase.Won:

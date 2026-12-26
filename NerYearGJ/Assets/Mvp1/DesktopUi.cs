@@ -31,8 +31,8 @@ namespace NewYearHustle
         internal static Color ItemColor(Item item) => item switch
         {
             Item.Empty => Empty,
-            Item.Person => People,
-            Item.Wax or Item.Glass => Material,
+            Item.Person or Item.Plant or Item.MythicalCreature => People,
+            Item.Wax or Item.Glass or Item.Metal or Item.Sugar => Material,
             Item.Snow or Item.Fire => Phenomenon,
             _ => Product
         };

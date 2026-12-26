@@ -16,7 +16,7 @@ namespace NewYearHustle
 
     internal sealed class ItemArt
     {
-        private readonly Sprite[] sprites = new Sprite[(int)Item.Lantern + 1];
+        private readonly Sprite[] sprites = new Sprite[Enum.GetValues(typeof(Item)).Length];
         private readonly List<Sprite> placeholders = new List<Sprite>();
 
         internal ItemArt(ItemSpriteOverride[] overrides)
@@ -68,7 +68,17 @@ namespace NewYearHustle
                 Item.Fire => ("00010000/00121000/00122010/01122010/01222110/12232221/12333221/01111110", Palette.Gold),
                 Item.Snowman => ("00111100/00133100/00131100/00133100/01111110/13333331/13313331/01111110", Palette.Phenomenon),
                 Item.Candle => ("00010000/00121000/00010000/00111100/00133100/00133100/00133100/00111100", Palette.Gold),
-                _ => ("00111100/00100100/01111110/11222211/12233221/12233221/11222211/01111110", Palette.Gold)
+                Item.Lantern => ("00111100/00100100/01111110/11222211/12233221/12233221/11222211/01111110", Palette.Gold),
+                Item.Metal => ("00000000/00000000/00111100/01222210/12233321/12222221/11111111/00000000", Palette.Edge),
+                Item.Plant => ("00000000/01100110/01211210/00122100/00011000/00011000/01111110/00000000", Palette.Wallpaper),
+                Item.Sugar => ("00000000/00000000/00011000/00133100/01333310/13323331/11111111/00000000", Palette.Material),
+                Item.MythicalCreature => ("00000000/01000010/01211210/00133100/01322310/01233210/00122100/00011000", Palette.Product),
+                Item.TinSoldier => ("00011000/00122100/00033000/00111100/01222210/01222210/00011000/00010000", Palette.Warning),
+                Item.SugaredCranberries => ("00000000/00011000/01123100/13222210/12223221/01322221/00111110/00000000",
+                    (Color)new Color32(183, 70, 91, 255)),
+                Item.FireBreathingDragon => ("00000010/10000121/12101110/12212331/01222110/00122212/00012211/00111100",
+                    Palette.Wallpaper),
+                _ => ("00000000/00111100/01222210/01233210/01233210/01222210/00111100/00000000", Palette.Product)
             };
             string[] rows = pattern.Split('/');
             int size = rows.Length;
