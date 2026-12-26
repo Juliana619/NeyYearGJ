@@ -39,14 +39,16 @@ namespace NewYearHustle
 
     internal readonly struct Order
     {
-        internal Order(Item product, int deadline)
+        internal Order(Item product, int deadline, bool showDeliveryHint = false)
         {
             Product = product;
             Deadline = deadline;
+            ShowDeliveryHint = showDeliveryHint;
         }
 
         internal Item Product { get; }
         internal int Deadline { get; }
+        internal bool ShowDeliveryHint { get; }
     }
 
     internal sealed class Shift
@@ -78,7 +80,7 @@ namespace NewYearHustle
 
         private static readonly Order[] Orders =
         {
-            new Order(Item.Snowman, 10 * 60 + 30),
+            new Order(Item.Snowman, 10 * 60 + 30, showDeliveryHint: true),
             new Order(Item.Candle, 12 * 60),
             new Order(Item.Lantern, 14 * 60 + 30)
         };
@@ -164,7 +166,7 @@ namespace NewYearHustle
                 return $"Готово — {Name(recipe.Product)}. Мерж занял {MergeMinutes} мин.";
             }
 
-            return "Для этой пары нет рецепта. Посмотри сочетания в карточках заказов.";
+            return "Для этой пары нет рецепта.";
         }
 
         internal string Submit(int slot, int orderIndex)
@@ -172,9 +174,11 @@ namespace NewYearHustle
             if (Phase != ShiftPhase.Playing || statuses[orderIndex] != OrderStatus.Open)
                 return "Этот заказ уже закрыт.";
 
-            Item product = Orders[orderIndex].Product;
+            Order order = Orders[orderIndex];
+            Item product = order.Product;
             if (board[slot] != product)
-                return $"Для этого заказа нужен предмет «{Name(product)}».";
+                return order.ShowDeliveryHint ? $"Для этого заказа нужен предмет «{Name(product)}»."
+                    : "Этот предмет не подходит для задачи.";
 
             board[slot] = Item.Empty;
             Occupied--;

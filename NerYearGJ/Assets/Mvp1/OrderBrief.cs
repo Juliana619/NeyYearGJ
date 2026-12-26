@@ -11,6 +11,7 @@ namespace NewYearHustle
         private readonly bool[] pinned;
 
         internal string Title { get; }
+        internal string Author { get; }
         internal string Description { get; private set; }
         internal string Summary { get; private set; }
 
@@ -26,9 +27,10 @@ namespace NewYearHustle
             internal string Summary { get; }
         }
 
-        private OrderBrief(string title, string description, params Hint[] hints)
+        private OrderBrief(string title, string author, string description, params Hint[] hints)
         {
             Title = title;
+            Author = author;
             this.description = description;
             this.hints = hints;
             hintStarts = new int[hints.Length];
@@ -51,16 +53,16 @@ namespace NewYearHustle
         internal static OrderBrief For(Item item) => item switch
         {
             Item.Snowman => new OrderBrief(
-                "Украшение на вход в офис",
+                "Украшение на вход в офис", "Лена",
                 "Наш директор попросил украсить вход в офис чем-то большим и снежным. Еще он отметил, что в эпоху ИИ нам всем важно оставаться человечными. Пусть украшение это подчеркнет!",
                 new Hint("большим"), new Hint("снежным"), new Hint("человечными", "человечным")),
             Item.Candle => new OrderBrief(
-                "Украшение для магазина",
+                "Украшение для магазина", "Лена",
                 "Магазин товаров для дома IDEA попросил украшение, которое они хотят поставить у окна для привлечения покупателей. Что-то яркое, теплое и уютное. Так же магазин отчитался, что прошел все проверки для открытия, включая проверку пожаробезопасности.",
                 new Hint("яркое"), new Hint("теплое"), new Hint("уютное"),
                 new Hint("проверку пожаробезопасности", "прошли проверку пожаробезопасности")),
             Item.Lantern => new OrderBrief(
-                "Свеча на витрину улучшенная",
+                "Свеча на витрину улучшенная", "Саша",
                 "Конкуренты магазина IDEA захотели украсить себе окна точно так же, но вариант с обычной свечой им не подходит (нашел информацию, что проверку пожаробезопасности они не проходили). Может быть придумаем что-то похожее, но более безопасное?",
                 new Hint("свечой"), new Hint("безопасное")),
             _ => throw new ArgumentOutOfRangeException(nameof(item), item, "No brief for this order.")

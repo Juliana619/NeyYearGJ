@@ -21,13 +21,13 @@ namespace NewYearHustle
         private readonly BoardCell[] cells = new BoardCell[Shift.SlotCount];
         private readonly TextMeshProUGUI[] supplyNames = new TextMeshProUGUI[Shift.GeneratorCount];
         private readonly UnityEngine.UI.Button[] supplyButtons = new UnityEngine.UI.Button[Shift.GeneratorCount];
-        private readonly OrderRow[] orders = new OrderRow[Shift.OrderCount];
         private readonly DesktopWindow[] windows = new DesktopWindow[DesktopTaskbar.ProgramCount];
 
         private DesktopUi ui;
         private ItemArt itemArt;
         private DesktopTaskbar taskbar;
         private PuddleChat chat;
+        private NasanaOrders nasana;
         private Shift shift = new Shift();
         private RectTransform root;
         private RectTransform workspace;
@@ -50,27 +50,10 @@ namespace NewYearHustle
         private TextMeshProUGUI overlayMessage;
         private TextMeshProUGUI overlayButton;
         private TextMeshProUGUI occupancy;
-        private TextMeshProUGUI deliveryCount;
         private TextMeshProUGUI feedback;
-        private RectTransform details;
-        private TextMeshProUGUI detailTitle;
-        private TextMeshProUGUI detailDeadline;
-        private TextMeshProUGUI detailDescription;
-        private UnityEngine.UI.Button detailSubmit;
         private WindowId focusedWindow;
-        private int currentOrder = -1;
         private int selected = -1;
         private int dragSource = -1;
-
-        private sealed class OrderRow
-        {
-            internal RectTransform Bounds;
-            internal UnityEngine.UI.Image Background;
-            internal UnityEngine.UI.Image SelectionMark;
-            internal OrderBrief Brief;
-            internal TextMeshProUGUI Summary;
-            internal TextMeshProUGUI Status;
-        }
 
         private sealed class HelpTile
         {
@@ -210,62 +193,12 @@ namespace NewYearHustle
 
         private void BuildOrders()
         {
-            const int rowHeight = 60;
-            const int rowStep = 66;
             RectTransform pane = BuildWindow(WindowId.Orders, new Rect(824, 0, 456, WorkHeight));
-            ui.Label(pane, "Heading", "Мои задачи", new Rect(13, 39, 200, 30), 20, Palette.Ink, true);
-            deliveryCount = ui.Label(pane, "Completed", "", new Rect(286, 42, 156, 25), 14, Palette.Muted,
-                alignment: TextAlignmentOptions.MidlineRight);
-
-            for (int i = 0; i < orders.Length; i++)
+            nasana = new NasanaOrders(pane, ui, () =>
             {
-                int orderIndex = i;
-                Order order = Shift.OrderAt(i);
-                OrderBrief brief = OrderBrief.For(order.Product);
-                var row = DesktopUi.Box(pane, order.Product.ToString(), 12, 75 + i * rowStep, 432, rowHeight);
-                ui.Button(row, Palette.White, () => ClickOrder(orderIndex), out var background);
-                var selectionMark = ui.Panel(DesktopUi.Box(row, "Selection", 2, 2, 3, rowHeight - 4), Palette.Pine);
-                ui.Label(row, "Title", brief.Title, new Rect(11, 4, 301, 22), 16, Palette.Ink, true);
-                var summary = ui.Label(row, "Summary", "", new Rect(11, 24, 301, 32), 13, Palette.Muted,
-                    alignment: TextAlignmentOptions.TopLeft);
-                summary.textWrappingMode = TextWrappingModes.Normal;
-                ui.Panel(DesktopUi.Box(row, "Divider", 320, 6, 1, rowHeight - 12), Palette.Line);
-                ui.Label(row, "Deadline", Shift.Clock(order.Deadline), new Rect(329, 4, 93, 19), 14, Palette.Ink, true,
-                    TextAlignmentOptions.MidlineRight);
-                var status = ui.Label(row, "Status", "", new Rect(328, 24, 94, 19), 13, Palette.Muted,
-                    alignment: TextAlignmentOptions.MidlineRight);
-                orders[i] = new OrderRow
-                {
-                    Bounds = row, Background = background, SelectionMark = selectionMark,
-                    Brief = brief, Summary = summary, Status = status
-                };
-            }
-
-            BuildOrderDetails(pane);
-            ui.Label(pane, "LossCondition", "Третья просрочка завершает смену.",
-                new Rect(13, 578, 429, 25), 14, Palette.Warning, true);
-        }
-
-        private void BuildOrderDetails(RectTransform pane)
-        {
-            details = DesktopUi.Box(pane, "OrderDetails", 12, 279, 432, 281);
-            ui.Frame(details, Palette.Paper, inset: true);
-            detailTitle = ui.Label(details, "Title", "", new Rect(12, 9, 408, 28), 19, Palette.Ink, true);
-            detailDeadline = ui.Label(details, "Deadline", "", new Rect(12, 39, 408, 20), 14, Palette.Muted);
-            ui.Panel(DesktopUi.Box(details, "Divider", 12, 68, 408, 1), Palette.Line);
-            detailDescription = ui.Label(details, "Description", "", new Rect(12, 82, 408, 120), 16,
-                Palette.Ink, alignment: TextAlignmentOptions.TopLeft);
-            detailDescription.textWrappingMode = TextWrappingModes.Normal;
-            detailDescription.lineSpacing = 2;
-            detailDescription.gameObject.AddComponent<OrderHintLinks>().Initialize(detailDescription, PinOrderHint);
-            ui.Label(details, "HintGuide", "Нажми на подчёркнутую подсказку, чтобы закрепить её.",
-                new Rect(12, 208, 408, 21), 14, Palette.Muted);
-
-            var submit = DesktopUi.Box(details, "Submit", 12, 237, 102, 33);
-            detailSubmit = ui.Button(submit, Palette.People, SubmitCurrentOrder, out _);
-            ui.Label(submit, "Caption", "Сдать", new Rect(5, 3, 92, 26), 15, Palette.Ink, true,
-                TextAlignmentOptions.Center);
-            ui.Label(details, "DropHint", "Перетащи предмет сюда.", new Rect(127, 237, 290, 33), 14, Palette.Muted);
+                FocusWindow(WindowId.Orders);
+                Refresh();
+            }, SubmitSelectedItem);
         }
 
         private void BuildPuddle()
@@ -456,9 +389,7 @@ namespace NewYearHustle
         {
             shift = new Shift();
             shift.Begin();
-            currentOrder = -1;
-            foreach (OrderRow row in orders)
-                row.Brief.Reset();
+            nasana.Reset();
             ClearHeldItem();
             chat.Reset();
             ResetWindows();
@@ -615,7 +546,7 @@ namespace NewYearHustle
 
             Vector2 position = eventData.position;
             GameObject target = eventData.pointerCurrentRaycast.gameObject;
-            if (HitsWindow(target, WindowId.Orders) && TryFindOrder(position, out int order))
+            if (HitsWindow(target, WindowId.Orders) && nasana.TryFindOrder(position, out int order))
             {
                 FocusWindow(WindowId.Orders);
                 Apply(() => shift.Submit(from, order));
@@ -649,45 +580,9 @@ namespace NewYearHustle
             return target != null && WindowIsOpen(window) && target.transform.IsChildOf(windows[(int)window].Bounds);
         }
 
-        private bool TryFindOrder(Vector2 position, out int order)
+        private void SubmitSelectedItem(int order)
         {
-            for (int i = 0; i < orders.Length; i++)
-            {
-                if (RectTransformUtility.RectangleContainsScreenPoint(orders[i].Bounds, position))
-                {
-                    order = i;
-                    return true;
-                }
-            }
-
-            order = currentOrder;
-            return order >= 0 && RectTransformUtility.RectangleContainsScreenPoint(details, position);
-        }
-
-        private bool CanSubmit(int order, int slot) =>
-            shift.Phase == ShiftPhase.Playing && slot >= 0 && shift.StatusAt(order) == OrderStatus.Open
-            && shift.ItemAt(slot) == Shift.OrderAt(order).Product;
-
-        private void ClickOrder(int order)
-        {
-            currentOrder = order;
-            FocusWindow(WindowId.Orders);
-            Refresh();
-        }
-
-        private void PinOrderHint(int hint)
-        {
-            if (currentOrder < 0 || !orders[currentOrder].Brief.Pin(hint))
-                return;
-
-            FocusWindow(WindowId.Orders);
-            Refresh();
-        }
-
-        private void SubmitCurrentOrder()
-        {
-            int order = currentOrder;
-            if (order < 0 || !CanSubmit(order, selected))
+            if (selected < 0 || order < 0 || shift.Phase != ShiftPhase.Playing || shift.StatusAt(order) != OrderStatus.Open)
                 return;
 
             int slot = selected;
@@ -740,7 +635,6 @@ namespace NewYearHustle
             RefreshWindows();
             taskbar.RenderTray(shift);
             occupancy.text = $"Занято {shift.Occupied} / {Shift.SlotCount}";
-            deliveryCount.text = $"Сдано {shift.Delivered} / {Shift.OrderCount}";
 
             bool canDraw = shift.Phase == ShiftPhase.Playing && shift.Energy > 0 && shift.Occupied < Shift.SlotCount;
             for (int i = 0; i < supplyNames.Length; i++)
@@ -752,56 +646,9 @@ namespace NewYearHustle
             for (int i = 0; i < cells.Length; i++)
                 cells[i].Render(shift.ItemAt(i), selected == i, dragSource == i);
 
-            int holding = dragSource >= 0 ? dragSource : selected;
-            for (int i = 0; i < orders.Length; i++)
-                RefreshOrder(i, holding);
-            RefreshOrderDetails();
+            nasana.Render(shift, selected, dragSource >= 0 ? dragSource : selected);
 
             RenderOverlay();
-        }
-
-        private void RefreshOrder(int index, int holding)
-        {
-            Order order = Shift.OrderAt(index);
-            OrderRow row = orders[index];
-            row.SelectionMark.gameObject.SetActive(index == currentOrder);
-            row.Summary.text = row.Brief.Summary;
-            int remaining = order.Deadline - shift.Minute;
-            switch (shift.StatusAt(index))
-            {
-                case OrderStatus.Delivered:
-                    row.Background.color = Palette.People;
-                    row.Status.color = Palette.Ink;
-                    row.Status.text = "Сдано";
-                    break;
-                case OrderStatus.Overdue:
-                    row.Background.color = Palette.Overdue;
-                    row.Status.color = Palette.Warning;
-                    row.Status.text = "Просрочено";
-                    break;
-                default:
-                    bool canSubmit = CanSubmit(index, holding);
-                    bool urgent = remaining <= Shift.MergeMinutes;
-                    row.Background.color = canSubmit ? Palette.Product : urgent ? Palette.Warm
-                        : index == currentOrder ? Palette.Empty : Palette.White;
-                    row.Status.color = urgent ? Palette.Warning : Palette.Muted;
-                    row.Status.text = canSubmit ? "Можно сдать" : remaining == 0 ? "Сейчас" : $"{remaining} мин";
-                    break;
-            }
-        }
-
-        private void RefreshOrderDetails()
-        {
-            details.gameObject.SetActive(currentOrder >= 0);
-            if (currentOrder < 0)
-                return;
-
-            Order order = Shift.OrderAt(currentOrder);
-            OrderRow row = orders[currentOrder];
-            detailTitle.text = row.Brief.Title;
-            detailDeadline.text = $"До {Shift.Clock(order.Deadline)} · {row.Status.text}";
-            detailDescription.text = row.Brief.Description;
-            detailSubmit.interactable = CanSubmit(currentOrder, selected);
         }
 
         private void RenderOverlay()
