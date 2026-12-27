@@ -16,7 +16,6 @@ namespace NewYearHustle
         private const int PickerColumns = 3;
         private const int PickerTileWidth = 114;
         private const int PickerTileHeight = 109;
-        private const float TooltipDelay = 0.6f;
         private static readonly string[] GeneratorNames = { "Существа и растения", "Материалы", "Явления" };
 
         [SerializeField] private TMP_FontAsset font;
@@ -60,7 +59,6 @@ namespace NewYearHustle
         private TextMeshProUGUI tooltipLabel;
         private int hoveredSlot = -1;
         private Item hoveredItem;
-        private float tooltipAt;
         private RectTransform overlay;
         private RectTransform overlayCompleted;
         private bool reviewingOrders;
@@ -494,7 +492,7 @@ namespace NewYearHustle
 
             hoveredSlot = slot;
             hoveredItem = item;
-            tooltipAt = Time.time + TooltipDelay;
+            ShowItemTooltip(item, root.InverseTransformPoint(cells[slot].Bounds.position));
         }
 
         internal void ExitSlot(int slot)
@@ -533,17 +531,8 @@ namespace NewYearHustle
                 RenderOverlay();
             }
 
-            if (hoveredSlot < 0)
-                return;
-            if (shift.ItemAt(hoveredSlot) != hoveredItem)
-            {
+            if (hoveredSlot >= 0 && shift.ItemAt(hoveredSlot) != hoveredItem)
                 ClearTooltip();
-                return;
-            }
-            if (tooltip.gameObject.activeSelf || Time.time < tooltipAt)
-                return;
-
-            ShowItemTooltip(hoveredItem, root.InverseTransformPoint(cells[hoveredSlot].Bounds.position));
         }
 
         private void ShowItemTooltip(Item item, Vector2 local)
