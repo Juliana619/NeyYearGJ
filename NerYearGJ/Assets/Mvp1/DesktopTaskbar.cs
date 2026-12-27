@@ -51,7 +51,7 @@ namespace NewYearHustle
         private readonly TextMeshProUGUI overdue;
 
         internal DesktopTaskbar(RectTransform root, DesktopUi ui, Action<WindowId> selectTab,
-            Action<WindowId> openWindow, Action takeBreak)
+            Action<WindowId> openWindow, Action takeBreak, Action minimizeAll)
         {
             float top = root.sizeDelta.y - Height;
             var bar = DesktopUi.Box(root, "Taskbar", 0, top, root.sizeDelta.x, Height);
@@ -95,7 +95,7 @@ namespace NewYearHustle
             breakCost.fontSizeMin = 9;
             breakCost.fontSizeMax = 11;
 
-            var tray = DesktopUi.Box(bar, "Tray", 778, 9, 490, 42);
+            var tray = DesktopUi.Box(bar, "Tray", 778, 9, 468, 42);
             ui.Frame(tray, Palette.Empty, inset: true);
             ui.DisplayLabel(tray, "OverdueCaption", "Просрочки", new Rect(9, 3, 75, 16), 11, Palette.Muted);
             overdue = ui.DisplayLabel(tray, "Overdue", "", new Rect(9, 19, 75, 18), 15, Palette.Ink, true);
@@ -106,10 +106,31 @@ namespace NewYearHustle
             mood = BuildMeter(ui, tray, "Mood", 241, moodBars);
 
             ui.Panel(DesktopUi.Box(tray, "ClockDivider", 380, 6, 1, 30), Palette.Line);
-            date = ui.DisplayLabel(tray, "Date", "", new Rect(390, 2, 91, 16), 11, Palette.Muted,
+            date = ui.DisplayLabel(tray, "Date", "", new Rect(388, 2, 72, 16), 11, Palette.Muted,
                 alignment: TextAlignmentOptions.MidlineRight);
-            clock = ui.DisplayLabel(tray, "Clock", "", new Rect(390, 17, 91, 22), 19, Palette.Ink, true,
+            clock = ui.DisplayLabel(tray, "Clock", "", new Rect(388, 17, 72, 22), 19, Palette.Ink, true,
                 TextAlignmentOptions.MidlineRight);
+
+            var minimize = DesktopUi.Box(bar, "MinimizeAll", root.sizeDelta.x - 26, 9, 17, 42);
+            ui.Button(minimize, Palette.Empty, minimizeAll, out _);
+            ui.Panel(DesktopUi.Box(minimize, "Line", 7, 9, 2, 24), Palette.Edge);
+            var minimizeTip = DesktopUi.Box(minimize, "Tooltip", -198, -35, 217, 29);
+            ui.Frame(minimizeTip, Palette.Warm, inset: true);
+            ui.Label(minimizeTip, "Caption", "Свернуть все приложения", new Rect(8, 2, 201, 25), 14, Palette.Ink);
+            minimizeTip.gameObject.SetActive(false);
+            var pointer = minimize.gameObject.AddComponent<UnityEngine.EventSystems.EventTrigger>();
+            pointer.triggers.Add(new UnityEngine.EventSystems.EventTrigger.Entry
+            {
+                eventID = UnityEngine.EventSystems.EventTriggerType.PointerEnter,
+                callback = new UnityEngine.EventSystems.EventTrigger.TriggerEvent()
+            });
+            pointer.triggers[0].callback.AddListener(_ => minimizeTip.gameObject.SetActive(true));
+            pointer.triggers.Add(new UnityEngine.EventSystems.EventTrigger.Entry
+            {
+                eventID = UnityEngine.EventSystems.EventTriggerType.PointerExit,
+                callback = new UnityEngine.EventSystems.EventTrigger.TriggerEvent()
+            });
+            pointer.triggers[1].callback.AddListener(_ => minimizeTip.gameObject.SetActive(false));
 
             launcher = DesktopUi.Box(root, "StartMenu", 0, 0, root.sizeDelta.x, root.sizeDelta.y);
             ui.Button(launcher, Color.clear, () => SetLauncher(false), out _, bevel: false);

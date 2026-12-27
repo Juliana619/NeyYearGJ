@@ -100,7 +100,7 @@ namespace NewYearHustle
             BuildGhost();
             BuildTooltip();
             taskbar = new DesktopTaskbar(root, ui, ClickTaskbarTab, window => ChangeWindow(window, WindowState.Open),
-                () => Apply(shift.TakeBreak));
+                () => Apply(shift.TakeBreak), MinimizeAll);
             room = new RoomView(root, ui, DoRoomAction, CloseRoom, PauseGame);
             BuildOverlay();
             audio = new GameAudio(transform);
@@ -643,6 +643,20 @@ namespace NewYearHustle
         {
             FocusWindow(window);
             windows[(int)window].ToggleMaximized();
+        }
+
+        private void MinimizeAll()
+        {
+            ClearHeldItem();
+            generatorHelp.SetState(WindowState.Closed);
+            shownItems = Array.Empty<Item>();
+            taskbar.SetLauncher(false);
+            foreach (DesktopWindow window in windows)
+            {
+                if (window.IsOpen)
+                    window.SetState(WindowState.Minimized);
+            }
+            Refresh();
         }
 
         private void ClickTaskbarTab(WindowId window)
