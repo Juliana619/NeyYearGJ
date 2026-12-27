@@ -48,6 +48,8 @@ namespace NewYearHustle
                 Hide();
         }
 
+        internal bool IsShowing(string message) => bounds.gameObject.activeSelf && caption.text == message;
+
         internal void Hide() => bounds.gameObject.SetActive(false);
     }
 }

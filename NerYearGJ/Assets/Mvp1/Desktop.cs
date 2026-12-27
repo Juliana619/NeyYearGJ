@@ -13,6 +13,7 @@ namespace NewYearHustle
         private const int Height = 720;
         private const int WorkHeight = 622;
         private const int CellGap = 6;
+        private const string TrashHint = "Пора тут прибраться. Выбери предмет и нажми на кнопку «Корзина», или просто перетащи его туда";
         private const int PickerColumns = 3;
         private const int PickerTileWidth = 114;
         private const int PickerTileHeight = 109;
@@ -41,6 +42,7 @@ namespace NewYearHustle
         private GameAudio audio;
         private MusicPlayer player;
         private HeroSpeech speech;
+        private GuideArrow trashArrow;
         private bool escapeHeld;
         private float revealResultsAt;
         private Shift shift = new Shift();
@@ -101,7 +103,7 @@ namespace NewYearHustle
             BuildFeedback();
             BuildGhost();
             BuildTooltip();
-            speech = new HeroSpeech(root, ui, new Rect(24, WorkHeight - 106, 484, 92));
+            speech = new HeroSpeech(root, ui, new Rect(338, WorkHeight - 106, 484, 92));
             taskbar = new DesktopTaskbar(root, ui, ClickTaskbarTab, window => ChangeWindow(window, WindowState.Open),
                 () => Apply(shift.TakeBreak), MinimizeAll);
             room = new RoomView(root, ui, DoRoomAction, CloseRoom, PauseGame);
@@ -229,6 +231,7 @@ namespace NewYearHustle
             ui.Button(trash, Palette.Empty, ClickTrash, out _);
             ui.Label(trash, "Caption", "Корзина", new Rect(8, 3, 120, 28), 16, Palette.Ink, true,
                 TextAlignmentOptions.Center);
+            trashArrow = new GuideArrow(trash, ui, "TrashArrow");
             mergeCost = ui.Label(board, "MergeCost", "", new Rect(408, WorkHeight - 44, 390, 34),
                 14, Palette.Muted, alignment: TextAlignmentOptions.MidlineRight);
         }
@@ -530,6 +533,7 @@ namespace NewYearHustle
             chat.UpdateBusy(Time.realtimeSinceStartupAsDouble);
             taskbar.TickNotifications();
             speech.Tick();
+            trashArrow.Tick();
             room.Tick(Time.deltaTime);
             nasana.TickFeedback();
             if (revealResultsAt > 0 && Time.time >= revealResultsAt)
@@ -918,6 +922,7 @@ namespace NewYearHustle
             taskbar.RenderTray(shift);
             room.Refresh(shift);
             occupancy.text = $"Занято {shift.Occupied} / {Shift.SlotCount}";
+            RefreshTrashHint();
             string mergeResource = shift.Mood > 0 ? "Настроение" : "Энергия";
             mergeCost.text = $"Мерж · {mergeResource} -{Shift.MergeCost} · {Shift.MergeMinutes} мин";
 
@@ -936,6 +941,23 @@ namespace NewYearHustle
             chat.RefreshOrders(shift);
 
             RenderOverlay();
+        }
+
+        private void RefreshTrashHint()
+        {
+            bool full = shift.Occupied == Shift.SlotCount && shift.Phase == ShiftPhase.Playing
+                && WindowIsOpen(WindowId.Board) && !room.IsOpen;
+            if (full && !trashArrow.IsVisible)
+            {
+                trashArrow.Show(new Vector2((trash.rect.width - GuideArrow.Width) / 2, -52));
+                speech.Show(TrashHint, 0);
+            }
+            else if (!full && trashArrow.IsVisible)
+            {
+                trashArrow.Hide();
+                if (speech.IsShowing(TrashHint))
+                    speech.Hide();
+            }
         }
 
         private void RenderOverlay()
