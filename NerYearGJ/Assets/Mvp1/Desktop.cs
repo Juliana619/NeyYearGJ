@@ -612,7 +612,7 @@ namespace NewYearHustle
             overlayMessage = ui.Label(dialog, "Message", "", new Rect(32, 136, 532, 87), 20, Palette.Muted);
             overlayMessage.textWrappingMode = TextWrappingModes.Normal;
             var start = DesktopUi.Box(dialog, "Start", 32, 246, 240, 56);
-            ui.Button(start, Palette.Gold, StartShift, out _);
+            ui.Button(start, Palette.Gold, StartFromResults, out _);
             overlayButton = ui.Label(start, "Caption", "", new Rect(8, 4, 224, 48), 20, Palette.Ink,
                 true, TextAlignmentOptions.Center);
             overlayCompleted = DesktopUi.Box(dialog, "CompletedOrders", 286, 246, 240, 56);
@@ -635,6 +635,28 @@ namespace NewYearHustle
             chat.Reset();
             ResetWindows();
             RefreshWithChat("Открой Nasana с рабочего стола, чтобы увидеть заказы. Для мержа перетащи один предмет на другой.");
+            chat.RememberDayStart();
+        }
+
+        private void StartFromResults()
+        {
+            if (shift.Phase != ShiftPhase.Lost)
+            {
+                StartShift();
+                return;
+            }
+            if (!shift.RestartDay())
+                return;
+
+            room.Close();
+            speech.Hide();
+            revealResultsAt = 0;
+            reviewingOrders = false;
+            ClearHeldItem();
+            nasana.RestartDay(shift.Day);
+            chat.RestartDay(shift);
+            ResetWindows();
+            RefreshWithChat($"Смена {shift.Day} декабря началась заново.");
         }
 
         private void AdvanceDay()
@@ -647,6 +669,7 @@ namespace NewYearHustle
             ClearHeldItem();
             nasana.BeginDay();
             Apply(shift.AdvanceDay);
+            chat.RememberDayStart();
         }
 
         private void ReviewCompletedOrders()
@@ -1020,7 +1043,7 @@ namespace NewYearHustle
                 case ShiftPhase.Lost:
                     overlayTitle.text = "Премия сгорела";
                     overlayMessage.text = $"Три заказа просрочены. Смена закончилась в {Shift.Clock(shift.Minute)}.";
-                    overlayButton.text = "Начать заново";
+                    overlayButton.text = "Начать день заново";
                     break;
             }
         }

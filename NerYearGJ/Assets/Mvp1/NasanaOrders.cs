@@ -361,6 +361,19 @@ namespace NewYearHustle
             layoutDirty = true;
         }
 
+        internal void RestartDay(int day)
+        {
+            BeginDay();
+            foreach (OrderRow row in rows)
+            {
+                if (row.Order.Day == day)
+                    row.Brief.Reset();
+                row.ShakeUntil = 0;
+                row.Visual.anchoredPosition = Vector2.zero;
+            }
+            deliveryFeedback.gameObject.SetActive(false);
+        }
+
         private void SelectTab(Tab tab, string author = null)
         {
             bool changedAuthor = author != null && author != authorFilter;

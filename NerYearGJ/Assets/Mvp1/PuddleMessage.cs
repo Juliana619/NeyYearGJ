@@ -62,6 +62,12 @@ namespace NewYearHustle
             Layout();
         }
 
+        internal void Remove()
+        {
+            layout.gameObject.SetActive(false);
+            UnityEngine.Object.Destroy(layout.gameObject);
+        }
+
         internal void SetText(string text)
         {
             body.text = text;

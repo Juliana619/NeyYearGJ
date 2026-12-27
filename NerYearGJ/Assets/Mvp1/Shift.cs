@@ -106,6 +106,58 @@ namespace NewYearHustle
         private readonly int[] deadlines = new int[OrderCount];
         private readonly Item[] deliveredItems = new Item[OrderCount];
         private readonly bool[] unlockedIngredients = new bool[Week.Unlocks.Length];
+        private DayStart dayStart;
+
+        private sealed class DayStart
+        {
+            private readonly Item[] board;
+            private readonly Item[] discovered;
+            private readonly Item[][] supplies;
+            private readonly Item[][] bags;
+            private readonly OrderStatus[] statuses;
+            private readonly int[] deadlines;
+            private readonly Item[] deliveredItems;
+            private readonly bool[] unlocked;
+            private readonly int occupied;
+            private readonly int delivered;
+
+            internal DayStart(Shift shift)
+            {
+                board = (Item[])shift.board.Clone();
+                discovered = new Item[shift.discovered.Count];
+                shift.discovered.CopyTo(discovered);
+                supplies = Array.ConvertAll(shift.supplies, supply => supply.ToArray());
+                bags = Array.ConvertAll(shift.supplyBags, bag => bag.ToArray());
+                statuses = (OrderStatus[])shift.statuses.Clone();
+                deadlines = (int[])shift.deadlines.Clone();
+                deliveredItems = (Item[])shift.deliveredItems.Clone();
+                unlocked = (bool[])shift.unlockedIngredients.Clone();
+                occupied = shift.Occupied;
+                delivered = shift.Delivered;
+            }
+
+            internal void Restore(Shift shift)
+            {
+                shift.StartDay(shift.Day);
+                shift.Phase = ShiftPhase.Playing;
+                shift.Occupied = occupied;
+                shift.Delivered = delivered;
+                board.CopyTo(shift.board, 0);
+                statuses.CopyTo(shift.statuses, 0);
+                deadlines.CopyTo(shift.deadlines, 0);
+                deliveredItems.CopyTo(shift.deliveredItems, 0);
+                unlocked.CopyTo(shift.unlockedIngredients, 0);
+                shift.discovered.Clear();
+                shift.discovered.UnionWith(discovered);
+                for (int i = 0; i < GeneratorCount; i++)
+                {
+                    shift.supplies[i].Clear();
+                    shift.supplies[i].AddRange(supplies[i]);
+                    shift.supplyBags[i].Clear();
+                    shift.supplyBags[i].AddRange(bags[i]);
+                }
+            }
+        }
 
         internal Shift(Random random = null)
         {
@@ -154,6 +206,16 @@ namespace NewYearHustle
 
             Phase = ShiftPhase.Playing;
             OpenDueOrders();
+            dayStart = new DayStart(this);
+        }
+
+        internal bool RestartDay()
+        {
+            if (Phase != ShiftPhase.Lost || dayStart == null)
+                return false;
+
+            dayStart.Restore(this);
+            return true;
         }
 
         internal string AdvanceDay()
@@ -165,6 +227,7 @@ namespace NewYearHustle
             RecordPace();
             StartDay(Day + 1);
             OpenDueOrders();
+            dayStart = new DayStart(this);
             return $"{result} Началась смена {Day} декабря.";
         }
 

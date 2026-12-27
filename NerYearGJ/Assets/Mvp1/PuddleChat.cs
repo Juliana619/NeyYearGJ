@@ -77,6 +77,9 @@ namespace NewYearHustle
                     12, Palette.White, true, TextAlignmentOptions.Center);
             }
 
+            internal string Preview => preview.text;
+            internal string Clock => time.text;
+
             internal void SetPreview(string text, string clock)
             {
                 preview.text = text;
@@ -102,6 +105,7 @@ namespace NewYearHustle
             internal PuddleMessage View;
             internal bool Ringing;
             internal bool Answered;
+            internal bool Declined;
         }
 
         private sealed class HelpTask
@@ -148,6 +152,58 @@ namespace NewYearHustle
         private Colleague selected;
         private Colleague profile;
         private int arrived;
+        private DayStart dayStart;
+
+        private sealed class DayStart
+        {
+            internal int Arrived;
+            internal Colleague Selected;
+            internal bool[] Notices;
+            internal bool[] SecondHints;
+            internal (bool Ringing, bool Answered, bool Declined)[] Posts;
+            internal readonly List<ContactStart> Contacts = new();
+        }
+
+        private readonly struct ContactStart
+        {
+            private readonly Colleague contact;
+            private readonly int messages;
+            private readonly int unread;
+            private readonly int order;
+            private readonly bool gaveHelp;
+            private readonly double busyUntil;
+            private readonly string preview;
+            private readonly string clock;
+
+            internal ContactStart(Colleague contact)
+            {
+                this.contact = contact;
+                messages = contact.Messages.Count;
+                unread = contact.Unread;
+                order = contact.Row.Bounds.GetSiblingIndex();
+                gaveHelp = contact.GaveHelp;
+                busyUntil = contact.BusyUntil;
+                preview = contact.Row.Preview;
+                clock = contact.Row.Clock;
+            }
+
+            internal int Order => order;
+
+            internal void Restore()
+            {
+                for (int i = contact.Messages.Count - 1; i >= messages; i--)
+                {
+                    contact.Messages[i].Remove();
+                    contact.Messages.RemoveAt(i);
+                }
+                contact.Unread = unread;
+                contact.GaveHelp = gaveHelp;
+                contact.BusyUntil = busyUntil;
+                contact.ScrollToLatest = true;
+                contact.Row.SetPreview(preview, clock);
+                contact.Row.Bounds.SetAsLastSibling();
+            }
+        }
 
         internal PuddleChat(RectTransform content, DesktopUi ui, ColleaguePortraits portraits, Action changed, DesktopPictures pictures,
             Action<DesktopPicture> pictureSaved)
@@ -342,6 +398,7 @@ namespace NewYearHustle
             Array.Clear(posts, 0, posts.Length);
             Array.Clear(ingredientNotices, 0, ingredientNotices.Length);
             arrived = 0;
+            dayStart = null;
             shift = null;
             selected = null;
             foreach (Colleague contact in colleagues.Values)
@@ -367,6 +424,50 @@ namespace NewYearHustle
                 task.UseSecondIngredient = false;
 
             SelectConversation(colleagues[Agenda[0].Author]);
+        }
+
+        internal void RememberDayStart()
+        {
+            dayStart = new DayStart
+            {
+                Arrived = arrived,
+                Selected = selected,
+                Notices = (bool[])ingredientNotices.Clone(),
+                SecondHints = Array.ConvertAll(tasks, task => task.UseSecondIngredient),
+                Posts = new (bool, bool, bool)[arrived]
+            };
+            for (int i = 0; i < arrived; i++)
+                dayStart.Posts[i] = (posts[i].Ringing, posts[i].Answered, posts[i].Declined);
+            foreach (Colleague contact in colleagues.Values)
+                dayStart.Contacts.Add(new ContactStart(contact));
+            dayStart.Contacts.Sort((left, right) => left.Order.CompareTo(right.Order));
+        }
+
+        internal void RestartDay(Shift currentShift)
+        {
+            shift = currentShift;
+            if (dayStart == null)
+                return;
+
+            foreach (ContactStart contact in dayStart.Contacts)
+                contact.Restore();
+            for (int i = 0; i < dayStart.Arrived; i++)
+            {
+                int index = i;
+                var entry = Agenda[i];
+                Post post = posts[i];
+                (post.Ringing, post.Answered, post.Declined) = dayStart.Posts[i];
+                post.View.SetText(post.Ringing || (entry.Call && post.Answered && post.Declined)
+                    ? $"{post.Contact.Name} звонит." : entry.Message);
+                post.View.SetReplies(post.Answered ? Array.Empty<string>() : post.Ringing ? CallButtons : entry.Replies,
+                    response => Choose(index, response));
+            }
+            Array.Clear(posts, dayStart.Arrived, posts.Length - dayStart.Arrived);
+            arrived = dayStart.Arrived;
+            dayStart.Notices.CopyTo(ingredientNotices, 0);
+            for (int i = 0; i < tasks.Length; i++)
+                tasks[i].UseSecondIngredient = dayStart.SecondHints[i];
+            SelectConversation(dayStart.Selected);
         }
 
         internal bool Advance(Shift currentShift)
@@ -491,6 +592,7 @@ namespace NewYearHustle
                     return;
                 }
 
+                post.Declined = true;
                 Reply(post, "Звонок отклонён.");
                 return;
             }
