@@ -111,7 +111,7 @@ namespace NewYearHustle
             speech = new HeroSpeech(root, ui, new Rect(338, WorkHeight - 106, 484, 92));
             taskbar = new DesktopTaskbar(root, ui, ClickTaskbarTab, window => ChangeWindow(window, WindowState.Open),
                 () => Apply(shift.TakeBreak), MinimizeAll);
-            room = new RoomView(root, ui, DoRoomAction, CloseRoom, PauseGame);
+            room = new RoomView(root, ui, DoRoomAction, CloseRoom, PauseGame, NotifyWorkMessage, SkipIntro);
             BuildOverlay();
             audio = new GameAudio(transform);
             BuildMusicPlayer();
@@ -489,6 +489,19 @@ namespace NewYearHustle
             Refresh();
         }
 
+        private void NotifyWorkMessage()
+        {
+            audio.PlayNotification();
+            RefreshWithChat("Новое сообщение в Puddle.");
+        }
+
+        private void SkipIntro()
+        {
+            shift.SkipRoomIntro();
+            CloseRoom();
+            RefreshWithChat("Открой Nasana, чтобы увидеть заказы.");
+        }
+
         private void CloseRoom()
         {
             room.Close();
@@ -634,8 +647,11 @@ namespace NewYearHustle
             ClearHeldItem();
             chat.Reset();
             ResetWindows();
-            RefreshWithChat("Открой Nasana с рабочего стола, чтобы увидеть заказы. Для мержа перетащи один предмет на другой.");
             chat.RememberDayStart();
+            shift.PrepareRoomIntro();
+            room.Open(shift, tutorial: true);
+            feedback.text = "Открой Nasana, чтобы увидеть заказы. Для мержа перетащи один предмет на другой.";
+            Refresh();
         }
 
         private void StartFromResults()
@@ -976,7 +992,7 @@ namespace NewYearHustle
 
         private void RefreshWithChat(string result)
         {
-            bool newCall = shift.Phase == ShiftPhase.Playing && chat.Advance(shift);
+            bool newCall = shift.Phase == ShiftPhase.Playing && !room.AwaitingWorkMessage && chat.Advance(shift);
             feedback.text = newCall ? result + " Звонок в Puddle." : result;
             Refresh();
         }

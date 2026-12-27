@@ -209,6 +209,18 @@ namespace NewYearHustle
             dayStart = new DayStart(this);
         }
 
+        internal void PrepareRoomIntro()
+        {
+            Energy = MaxEnergy - 5;
+            Mood = MaxMood - 6;
+        }
+
+        internal void SkipRoomIntro()
+        {
+            Energy = MaxEnergy;
+            Mood = MaxMood;
+        }
+
         internal bool RestartDay()
         {
             if (Phase != ShiftPhase.Lost || dayStart == null)

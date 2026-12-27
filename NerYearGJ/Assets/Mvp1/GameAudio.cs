@@ -12,6 +12,7 @@ namespace NewYearHustle
         private readonly AudioSource music;
         private readonly AudioSource effects;
         private readonly AudioClip menuClick;
+        private readonly AudioClip notification;
         private readonly AudioClip[] tracks;
         private readonly bool usesDefaultTrack;
         private int trackIndex;
@@ -51,6 +52,7 @@ namespace NewYearHustle
             music.loop = true;
             effects = CreateSource(owner, "Effects", PlayerPrefs.GetInt(EffectsPreference, 65));
             menuClick = Resources.Load<AudioClip>("Audio/MenuClick");
+            notification = Resources.Load<AudioClip>("Audio/Message");
 
 #if !UNITY_WEBGL || UNITY_EDITOR
             StartMusic();
@@ -111,6 +113,12 @@ namespace NewYearHustle
         {
             if (menuClick != null && effects.volume > 0)
                 effects.PlayOneShot(menuClick);
+        }
+
+        internal void PlayNotification()
+        {
+            if (notification != null && effects.volume > 0)
+                effects.PlayOneShot(notification);
         }
 
         internal void SetEffectsVolume(int volume) => SetVolume(effects, EffectsPreference, volume);

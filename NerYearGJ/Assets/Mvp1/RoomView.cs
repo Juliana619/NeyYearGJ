@@ -70,6 +70,9 @@ namespace NewYearHustle
         private readonly Vector2 artScale;
         private readonly Func<RoomAction, string> applyAction;
         private readonly Action returnToDesktop;
+        private readonly Action workMessage;
+        private readonly GuideArrow introArrow;
+        private readonly GameObject skipIntroButton;
         private readonly Prop fridge;
         private readonly Prop bed;
         private readonly Prop cat;
@@ -99,6 +102,9 @@ namespace NewYearHustle
 
         private Shift shift;
         private Prop hovered;
+        private IntroStep intro;
+
+        private enum IntroStep { None, Breakfast, Cat, Computer }
         private Prop destination;
         private RoomAction? doing;
         private Vector2 feet;
@@ -129,12 +135,14 @@ namespace NewYearHustle
         }
 
         internal bool IsOpen => root.gameObject.activeSelf;
+        internal bool AwaitingWorkMessage => intro is IntroStep.Breakfast or IntroStep.Cat;
 
         internal RoomView(RectTransform desktop, DesktopUi ui, Func<RoomAction, string> apply,
-            Action returnToDesktop, Action pauseGame)
+            Action returnToDesktop, Action pauseGame, Action workMessage, Action skipIntro)
         {
             applyAction = apply;
             this.returnToDesktop = returnToDesktop;
+            this.workMessage = workMessage;
             viewSize = desktop.sizeDelta;
             artScale = new Vector2(viewSize.x / ArtWidth, viewSize.y / ArtHeight);
             root = DesktopUi.Box(desktop, "Room", 0, 0, viewSize.x, viewSize.y);
@@ -202,6 +210,12 @@ namespace NewYearHustle
             tooltipTitle = ui.Label(tooltip, "Object", "", new Rect(10, 7, TooltipWidth - 20, 23), 17, TextColor, true);
             tooltipCost = ui.Label(tooltip, "Cost", "", new Rect(10, 31, TooltipWidth - 20, 37), 14, DetailColor);
 
+            introArrow = new GuideArrow(hud, ui, "IntroArrow");
+            var skip = DesktopUi.Box(hud, "SkipIntro", 376, 16, 197, 34);
+            ui.Button(skip, Palette.Empty, skipIntro, out _);
+            ui.ReadingLabel(skip, "Caption", "Пропустить обучение", new Rect(8, 3, 181, 28), 14, Palette.Ink,
+                alignment: TextAlignmentOptions.Center);
+            skipIntroButton = skip.gameObject;
             speech = new HeroSpeech(hud, ui, new Rect(viewSize.x - 510, viewSize.y - 115, 484, 92));
             Close();
         }
@@ -350,16 +364,64 @@ namespace NewYearHustle
             return texture;
         }
 
-        internal void Open(Shift currentShift)
+        internal void Open(Shift currentShift, bool tutorial = false)
         {
             root.gameObject.SetActive(true);
-            feet = ComputerSeat + new Vector2(-32, 24);
+            feet = tutorial ? new Vector2(668, 829) : ComputerSeat + new Vector2(-32, 24);
             DisplayWalking(Vector2.zero, 0);
             Refresh(currentShift);
+            if (tutorial)
+                ShowIntro(IntroStep.Breakfast);
+        }
+
+        private void ShowIntro(IntroStep step)
+        {
+            intro = step;
+            skipIntroButton.SetActive(true);
+            var target = step switch
+            {
+                IntroStep.Breakfast => fridge,
+                IntroStep.Cat => cat,
+                _ => computer
+            };
+            RectTransform shape = target.Shape.rectTransform;
+            introArrow.Show(new Vector2((shape.anchoredPosition.x + shape.rect.width / 2) * artScale.x - GuideArrow.Width / 2,
+                -shape.anchoredPosition.y * artScale.y - 44));
+
+            if (step == IntroStep.Breakfast)
+                speech.Show("Надо бы позавтракать", 0);
+            else if (step == IntroStep.Cat)
+                speech.Show("Чтобы не впасть в депрессию, мне нужно погладить кота", 0);
+        }
+
+        private bool CheckIntroAction(RoomAction action)
+        {
+            if (intro == IntroStep.None)
+                return true;
+
+            var required = intro switch
+            {
+                IntroStep.Breakfast => RoomAction.Snack,
+                IntroStep.Cat => RoomAction.Pet,
+                _ => RoomAction.Computer
+            };
+            if (action == required)
+                return true;
+
+            speech.Show(intro switch
+            {
+                IntroStep.Breakfast => "Надо сначала поесть",
+                IntroStep.Cat => "Хочу гладить котика!",
+                _ => "Пора работать"
+            });
+            return false;
         }
 
         internal void Close()
         {
+            intro = IntroStep.None;
+            introArrow.Hide();
+            skipIntroButton.SetActive(false);
             hovered = null;
             destination = null;
             doing = null;
@@ -401,6 +463,7 @@ namespace NewYearHustle
 
             clock += seconds;
             speech.Tick();
+            introArrow.Tick();
             AnimateMonitor();
             if (doing.HasValue)
             {
@@ -491,6 +554,9 @@ namespace NewYearHustle
         private void Select(Prop prop)
         {
             if (!IsOpen || doing.HasValue || shift.Phase != ShiftPhase.Playing)
+                return;
+
+            if (!CheckIntroAction(prop.Action))
                 return;
 
             if (prop.Action != RoomAction.Computer && shift.RoomRecovery(prop.Info) == (0, 0))
@@ -644,6 +710,7 @@ namespace NewYearHustle
             DisplayWalking(Vector2.zero, 0);
             notice.gameObject.SetActive(false);
             ClearObjectFocus();
+            introArrow.Hide();
             if (doing == RoomAction.Computer)
                 hud.gameObject.SetActive(false);
         }
@@ -692,6 +759,13 @@ namespace NewYearHustle
             noticeText.text = result;
             noticeUntil = clock + 2.7f;
             notice.gameObject.SetActive(true);
+            if (intro == IntroStep.Breakfast && action == RoomAction.Snack)
+                ShowIntro(IntroStep.Cat);
+            else if (intro == IntroStep.Cat && action == RoomAction.Pet)
+            {
+                ShowIntro(IntroStep.Computer);
+                workMessage();
+            }
         }
 
         private void AnimateSnack(float progress)
