@@ -40,6 +40,7 @@ namespace NewYearHustle
         private GameMenu menu;
         private GameAudio audio;
         private MusicPlayer player;
+        private HeroSpeech speech;
         private bool escapeHeld;
         private float revealResultsAt;
         private Shift shift = new Shift();
@@ -100,6 +101,7 @@ namespace NewYearHustle
             BuildFeedback();
             BuildGhost();
             BuildTooltip();
+            speech = new HeroSpeech(root, ui, new Rect(24, WorkHeight - 106, 484, 92));
             taskbar = new DesktopTaskbar(root, ui, ClickTaskbarTab, window => ChangeWindow(window, WindowState.Open),
                 () => Apply(shift.TakeBreak), MinimizeAll);
             room = new RoomView(root, ui, DoRoomAction, CloseRoom, PauseGame);
@@ -440,6 +442,7 @@ namespace NewYearHustle
             ClearTooltip();
             taskbar.SetLauncher(false);
             EventSystem.current?.SetSelectedGameObject(null);
+            speech.Hide();
             room.Open(shift);
             Refresh();
         }
@@ -525,6 +528,7 @@ namespace NewYearHustle
 
             chat.UpdateBusy(Time.realtimeSinceStartupAsDouble);
             taskbar.TickNotifications();
+            speech.Tick();
             room.Tick(Time.deltaTime);
             nasana.TickFeedback();
             if (revealResultsAt > 0 && Time.time >= revealResultsAt)
@@ -578,6 +582,7 @@ namespace NewYearHustle
             menu.BeginPlaying();
             shift = new Shift();
             shift.Begin();
+            speech.Hide();
             room.Close();
             revealResultsAt = 0;
             reviewingOrders = false;
@@ -733,7 +738,11 @@ namespace NewYearHustle
         private void DrawItem(Generator generator)
         {
             FocusWindow(WindowId.Board);
+            bool tired = shift.Phase == ShiftPhase.Playing && shift.Energy == 0;
             Apply(() => shift.Draw(generator));
+            if (tired)
+                speech.Show(HeroSpeech.Tired);
+
         }
 
         internal void ClickSlot(int slot)
@@ -843,8 +852,10 @@ namespace NewYearHustle
         {
             BoardMove move = BoardMove.None;
             Apply(() => shift.MoveOrMerge(from, to, out move));
-            if (move == BoardMove.Merged || move == BoardMove.Rejected)
+            if (move is BoardMove.Merged or BoardMove.Rejected or BoardMove.Exhausted)
                 cells[to].PlayMergeFeedback(move == BoardMove.Merged);
+            if (move == BoardMove.Exhausted)
+                speech.Show(HeroSpeech.Tired);
         }
 
         private void SubmitItem(int slot, int order)
@@ -912,7 +923,7 @@ namespace NewYearHustle
             for (int i = 0; i < supplyNames.Length; i++)
             {
                 supplyNames[i].text = $"Доступно {shift.OpenIngredientCount((Generator)i)}";
-                supplyButtons[i].interactable = shift.CanDraw;
+                supplyButtons[i].interactable = shift.Phase == ShiftPhase.Playing;
             }
             if (generatorHelp.IsOpen)
                 RenderPicker();

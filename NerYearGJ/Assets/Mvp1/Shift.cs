@@ -31,7 +31,8 @@ namespace NewYearHustle
         None,
         Moved,
         Merged,
-        Rejected
+        Rejected,
+        Exhausted
     }
 
     internal enum RoomAction
@@ -233,7 +234,6 @@ namespace NewYearHustle
             }
         }
 
-        internal bool CanDraw => Phase == ShiftPhase.Playing && Energy > 0 && Occupied < SlotCount;
         internal bool HasIngredient(Generator generator, Item item) => supplies[(int)generator].Contains(item);
         internal int OpenIngredientCount(Generator generator) => supplies[(int)generator].Count;
 
@@ -347,7 +347,10 @@ namespace NewYearHustle
             else if (Energy >= MergeCost)
                 Energy -= MergeCost;
             else
+            {
+                move = BoardMove.Exhausted;
                 return "Настроение и энергия закончились. Возьми перерыв.";
+            }
 
             move = BoardMove.Merged;
             board[from] = Item.Empty;
