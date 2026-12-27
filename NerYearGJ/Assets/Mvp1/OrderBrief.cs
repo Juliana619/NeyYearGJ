@@ -21,7 +21,7 @@ namespace NewYearHustle
         {
             Title = order.Title;
             Author = order.Author;
-            OriginalDescription = order.Client.Length == 0 ? order.Message : $"{order.Message}\n\nДля кого · {order.Client}";
+            OriginalDescription = order.Message;
             string[] anchors = order.InlineHints.Split('\n', StringSplitOptions.RemoveEmptyEntries);
             pinned = new bool[anchors.Length];
             captions = order.Hint.Split('\n', StringSplitOptions.RemoveEmptyEntries);

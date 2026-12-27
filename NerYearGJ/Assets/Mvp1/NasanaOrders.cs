@@ -43,6 +43,8 @@ namespace NewYearHustle
         private readonly (UnityEngine.UI.Image Face, TextMeshProUGUI Caption) authorTab;
         private readonly RectTransform details;
         private readonly TextMeshProUGUI description;
+        private readonly RectTransform clientDivider;
+        private readonly TextMeshProUGUI client;
         private readonly RectTransform delivery;
         private readonly UnityEngine.UI.Image deliveredIcon;
         private readonly TextMeshProUGUI deliveredName;
@@ -162,6 +164,13 @@ namespace NewYearHustle
             description.textWrappingMode = TextWrappingModes.Normal;
             description.lineSpacing = 2;
             description.gameObject.AddComponent<OrderHintLinks>().Initialize(description, PinHint);
+            clientDivider = DesktopUi.Box(details, "ClientDivider", 12, 0, DescriptionWidth, 1);
+            ui.Panel(clientDivider, Palette.Line);
+            client = ui.Label(details, "Client", "", new Rect(12, 0, DescriptionWidth, 22), 14, Palette.Muted,
+                alignment: TextAlignmentOptions.TopLeft);
+            client.textWrappingMode = TextWrappingModes.Normal;
+            clientDivider.gameObject.SetActive(false);
+            client.gameObject.SetActive(false);
             hintGuide = ui.Label(details, "HintGuide", "Нажми на подсказку, чтобы закрепить её.",
                 new Rect(12, 0, DescriptionWidth, 20), 14, Palette.Muted).rectTransform;
             var submitBounds = DesktopUi.Box(details, "Submit", 12, 0, 102, 32);
@@ -526,6 +535,16 @@ namespace NewYearHustle
                 description.text = text;
                 layoutDirty = true;
             }
+            string recipient = rows[expandedOrder].Order.Client;
+            string clientText = recipient.Length == 0 ? "" : $"Для кого · {recipient}";
+            if (client.text != clientText)
+            {
+                client.text = clientText;
+                bool showClient = clientText.Length != 0;
+                clientDivider.gameObject.SetActive(showClient);
+                client.gameObject.SetActive(showClient);
+                layoutDirty = true;
+            }
             description.raycastTarget = canSubmit;
             bool showHints = description.raycastTarget && brief.HintCount > 0;
             if (hintGuide.gameObject.activeSelf != showHints)
@@ -638,6 +657,13 @@ namespace NewYearHustle
             float descriptionHeight = MeasureText(description, DescriptionWidth);
             DesktopUi.Place(description.rectTransform, new Rect(12, descriptionTop, DescriptionWidth, descriptionHeight));
             float bottom = descriptionTop + descriptionHeight;
+            if (client.gameObject.activeSelf)
+            {
+                float clientHeight = MeasureText(client, DescriptionWidth);
+                DesktopUi.Place(clientDivider, new Rect(12, bottom + 7, DescriptionWidth, 1));
+                DesktopUi.Place(client.rectTransform, new Rect(12, bottom + 15, DescriptionWidth, clientHeight));
+                bottom += 15 + clientHeight;
+            }
             if (hintGuide.gameObject.activeSelf)
             {
                 hintGuide.anchoredPosition = new Vector2(12, -(bottom + 7));
