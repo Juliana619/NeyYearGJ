@@ -450,6 +450,7 @@ namespace NewYearHustle
         private void CloseRoom()
         {
             room.Close();
+            ClearTooltip();
             Refresh();
         }
 

@@ -436,7 +436,7 @@ namespace NewYearHustle
                 DisplayWalking(Vector2.zero, seconds);
             }
 
-            if (doing.HasValue)
+            if (doing.HasValue || destination?.Action == RoomAction.Computer)
                 return;
 
             Prop focus = hovered ?? nearest;
@@ -501,6 +501,15 @@ namespace NewYearHustle
             }
             speech.Hide();
             destination = prop;
+            if (prop.Action == RoomAction.Computer)
+                ClearObjectFocus();
+        }
+
+        private void ClearObjectFocus()
+        {
+            hovered = null;
+            SetHighlight(null);
+            DisplayTooltip(null);
         }
 
         private void SetHighlight(Prop selected)
@@ -634,8 +643,7 @@ namespace NewYearHustle
             destination = null;
             DisplayWalking(Vector2.zero, 0);
             notice.gameObject.SetActive(false);
-            tooltip.gameObject.SetActive(false);
-            SetHighlight(null);
+            ClearObjectFocus();
             if (doing == RoomAction.Computer)
                 hud.gameObject.SetActive(false);
         }
