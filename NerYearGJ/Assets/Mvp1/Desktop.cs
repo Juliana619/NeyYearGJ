@@ -49,7 +49,6 @@ namespace NewYearHustle
         private RectTransform ghost;
         private UnityEngine.UI.Image ghostColor;
         private UnityEngine.UI.Image ghostIcon;
-        private TextMeshProUGUI ghostLabel;
         private float cellSize;
         private DesktopWindow generatorHelp;
         private Item[][] generatorItems;
@@ -468,9 +467,7 @@ namespace NewYearHustle
             ghost = DesktopUi.Box(root, "DraggedItem", 0, 0, cellSize, cellSize);
             ghost.anchorMin = ghost.anchorMax = ghost.pivot = new Vector2(0.5f, 0.5f);
             ghostColor = ui.Frame(ghost, Palette.Product);
-            ghostIcon = ui.Panel(DesktopUi.Box(ghost, "Icon", 16, 8, cellSize - 32, cellSize - 32), Color.white);
-            ghostLabel = ui.Label(ghost, "Item", "",
-                new Rect(3, cellSize - 22, cellSize - 6, 18), 13, Palette.Ink, true, TextAlignmentOptions.Center);
+            ghostIcon = ui.Panel(DesktopUi.Box(ghost, "Icon", 16, 16, cellSize - 32, cellSize - 32), Color.white);
             ghost.gameObject.SetActive(false);
         }
 
@@ -484,8 +481,11 @@ namespace NewYearHustle
 
         internal void HoverSlot(int slot)
         {
+            if (dragSource >= 0)
+                return;
+
             ClearTooltip();
-            if (shift.Phase != ShiftPhase.Playing || dragSource >= 0 || !WindowIsOpen(WindowId.Board))
+            if (shift.Phase != ShiftPhase.Playing || !WindowIsOpen(WindowId.Board))
                 return;
 
             Item item = shift.ItemAt(slot);
@@ -543,9 +543,13 @@ namespace NewYearHustle
             if (tooltip.gameObject.activeSelf || Time.time < tooltipAt)
                 return;
 
-            tooltipLabel.text = Shift.Name(hoveredItem);
+            ShowItemTooltip(hoveredItem, root.InverseTransformPoint(cells[hoveredSlot].Bounds.position));
+        }
+
+        private void ShowItemTooltip(Item item, Vector2 local)
+        {
+            tooltipLabel.text = Shift.Name(item);
             float width = Mathf.Ceil(tooltipLabel.GetPreferredValues(tooltipLabel.text).x) + 16;
-            Vector3 local = root.InverseTransformPoint(cells[hoveredSlot].Bounds.position);
             float x = Mathf.Clamp(local.x + Width / 2f + 6, 2, Width - width - 2);
             float top = Height / 2f - local.y;
             float below = top + cellSize + 4;
@@ -718,6 +722,7 @@ namespace NewYearHustle
             selected = -1;
             dragSource = -1;
             ghost.gameObject.SetActive(false);
+            ClearTooltip();
         }
 
         private void DrawItem(Generator generator)
@@ -759,7 +764,6 @@ namespace NewYearHustle
             dragSource = slot;
             ghostColor.color = Palette.ItemColor(item);
             itemArt.Render(ghostIcon, item);
-            ghostLabel.text = BoardCell.ShortName(item);
             ghost.gameObject.SetActive(true);
             DragTo(position);
             Refresh();
@@ -768,8 +772,11 @@ namespace NewYearHustle
 
         internal void DragTo(Vector2 position)
         {
-            if (RectTransformUtility.ScreenPointToLocalPointInRectangle(root, position, null, out Vector2 local))
-                ghost.anchoredPosition = local;
+            if (dragSource < 0 || !RectTransformUtility.ScreenPointToLocalPointInRectangle(root, position, null, out Vector2 local))
+                return;
+
+            ghost.anchoredPosition = local;
+            ShowItemTooltip(shift.ItemAt(dragSource), local + new Vector2(-cellSize / 2, cellSize / 2));
         }
 
         internal void DropAt(PointerEventData eventData)
@@ -777,6 +784,7 @@ namespace NewYearHustle
             int from = dragSource;
             dragSource = -1;
             ghost.gameObject.SetActive(false);
+            ClearTooltip();
             if (from < 0 || !WindowIsOpen(WindowId.Board))
                 return;
 
