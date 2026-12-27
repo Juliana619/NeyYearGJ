@@ -67,6 +67,7 @@ namespace NewYearHustle
         private int hoveredSlot = -1;
         private Item hoveredItem;
         private RectTransform overlay;
+        private RectTransform bossGate;
         private RectTransform overlayCompleted;
         private bool reviewingOrders;
         private TextMeshProUGUI overlayTitle;
@@ -113,6 +114,9 @@ namespace NewYearHustle
                 () => Apply(shift.TakeBreak), MinimizeAll);
             room = new RoomView(root, ui, DoRoomAction, CloseRoom, PauseGame, NotifyWorkMessage, SkipIntro);
             BuildOverlay();
+            bossGate = DesktopUi.Box(root, "BossGate", 0, 0, Width, Height);
+            ui.Panel(bossGate, Palette.Scrim, input: true);
+            bossGate.gameObject.SetActive(false);
             audio = new GameAudio(transform);
             BuildMusicPlayer();
             menu = new GameMenu(root, ui, audio, StartShift, LeaveShift, QuitGame);
@@ -441,7 +445,7 @@ namespace NewYearHustle
 
         private void PauseGame()
         {
-            if (!menu.IsPlaying)
+            if (!menu.IsPlaying || chat.WaitingForBossReply)
                 return;
 
             ClearTooltip();
@@ -724,6 +728,9 @@ namespace NewYearHustle
 
         private void FocusWindow(WindowId window)
         {
+            if (chat.WaitingForBossReply && window != WindowId.Puddle)
+                return;
+
             focusedWindow = window;
             windows[(int)window].Bounds.SetAsLastSibling();
             ClearTooltip();
@@ -732,12 +739,18 @@ namespace NewYearHustle
 
         private void ToggleMaximized(WindowId window)
         {
+            if (chat.WaitingForBossReply)
+                return;
+
             FocusWindow(window);
             windows[(int)window].ToggleMaximized();
         }
 
         private void MinimizeAll()
         {
+            if (chat.WaitingForBossReply)
+                return;
+
             ClearHeldItem();
             generatorHelp.SetState(WindowState.Closed);
             catalogWindow.SetState(WindowState.Closed);
@@ -759,6 +772,9 @@ namespace NewYearHustle
 
         private void ChangeWindow(WindowId window, WindowState state)
         {
+            if (chat.WaitingForBossReply && (window != WindowId.Puddle || state != WindowState.Open))
+                return;
+
             windows[(int)window].SetState(state);
             taskbar.SetLauncher(false);
             ClearTooltip();
@@ -984,10 +1000,41 @@ namespace NewYearHustle
             int previousOverdue = shift.Overdue;
             string result = action();
             if (shift.Overdue > previousOverdue)
+            {
                 result = "Вышел срок заказа. " + result;
+                OpenBossGate();
+            }
 
             RefreshWithChat(result);
             return feedback.text;
+        }
+
+        private void OpenBossGate()
+        {
+            room.Close();
+            speech.Hide();
+            ClearHeldItem();
+            taskbar.SetLauncher(false);
+            EventSystem.current?.SetSelectedGameObject(null);
+            bossGate.SetAsLastSibling();
+            bossGate.gameObject.SetActive(true);
+            DesktopWindow puddle = windows[(int)WindowId.Puddle];
+            puddle.Bounds.SetParent(bossGate, false);
+            puddle.SetState(WindowState.Open);
+            puddle.LockControls(true);
+            chat.ShowBossWarning(shift, CloseBossGate);
+            FocusWindow(WindowId.Puddle);
+            audio.PlayNotification();
+        }
+
+        private void CloseBossGate()
+        {
+            DesktopWindow puddle = windows[(int)WindowId.Puddle];
+            puddle.Bounds.SetParent(workspace, false);
+            puddle.Bounds.SetAsLastSibling();
+            puddle.LockControls(false);
+            bossGate.gameObject.SetActive(false);
+            Refresh();
         }
 
         private void RefreshWithChat(string result)
@@ -1029,7 +1076,7 @@ namespace NewYearHustle
         private void RefreshTrashHint()
         {
             bool full = shift.Occupied == Shift.SlotCount && shift.Phase == ShiftPhase.Playing
-                && WindowIsOpen(WindowId.Board) && !room.IsOpen;
+                && WindowIsOpen(WindowId.Board) && !room.IsOpen && !chat.WaitingForBossReply;
             if (full && !trashArrow.IsVisible)
             {
                 trashArrow.Show(new Vector2((trash.rect.width - GuideArrow.Width) / 2, -52));
@@ -1046,7 +1093,7 @@ namespace NewYearHustle
         private void RenderOverlay()
         {
             bool shiftEnded = shift.Phase is ShiftPhase.Won or ShiftPhase.Lost;
-            overlay.gameObject.SetActive(shiftEnded && !reviewingOrders && revealResultsAt <= 0);
+            overlay.gameObject.SetActive(shiftEnded && !chat.WaitingForBossReply && !reviewingOrders && revealResultsAt <= 0);
             overlayCompleted.gameObject.SetActive(shift.Delivered > 0);
             switch (shift.Phase)
             {

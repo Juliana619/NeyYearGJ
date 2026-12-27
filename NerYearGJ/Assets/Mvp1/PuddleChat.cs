@@ -9,6 +9,16 @@ namespace NewYearHustle
     internal sealed class PuddleChat
     {
         private const double BusySeconds = 60;
+        private const string BossName = "Начальник";
+        private static readonly (string Message, string Reply)[] BossWarnings =
+        {
+            ("Ты просрочила задачу! На тебя вообще можно положиться? Еще раз такое повторится и я буду очень-очень зол!",
+                "Извините, пожалуйста. Я постараюсь больше не косячить :("),
+            ("Ты что расслабилась, я не понял? На носу новый год, работы дофига! Работай нормально, иначе лишу тебя премии!",
+                "Я что-то не уследила за временем, извините. Не лишайте, пожалуйста, я хочу коту подарок сделать!"),
+            ("Ну ты даешь, просрочить три задачи за день! Ты всех нас подвела! Остаешься без премии!!!!!!!!",
+                "Простите...")
+        };
         private static readonly string[] CallButtons = { "Принять", "Отклонить" };
         private static readonly (int Day, int Minute, string Author, string Subject, string Message, string[] Replies,
             bool Call, DesktopPicture Picture)[] Agenda =
@@ -64,8 +74,12 @@ namespace NewYearHustle
                 ui.Button(Bounds, Palette.Paper, select, out face);
                 var portrait = new PuddlePortrait(ui, Bounds, "Avatar", new Rect(7, 10, 36, 36), profile);
                 portrait.Set(contact.Name, contact.Portrait);
-                PuddleMessage.TruncateLine(ui.ReadingLabel(Bounds, "Name", contact.Name,
-                    new Rect(left, 6, width - left - 54, 22), 16, Palette.Ink, true));
+                var name = ui.ReadingLabel(Bounds, "Name", contact.Name,
+                    new Rect(left, 6, width - left - 54, 22), 16, Palette.Ink, true);
+                name.enableAutoSizing = true;
+                name.fontSizeMin = 12;
+                name.fontSizeMax = 16;
+                PuddleMessage.TruncateLine(name);
                 time = ui.ReadingLabel(Bounds, "Time", "", new Rect(width - 49, 7, 40, 20), 11, Palette.Muted,
                     alignment: TextAlignmentOptions.Right);
 
@@ -153,6 +167,7 @@ namespace NewYearHustle
         private Colleague profile;
         private int arrived;
         private DayStart dayStart;
+        private PuddleMessage bossReply;
 
         private sealed class DayStart
         {
@@ -216,6 +231,7 @@ namespace NewYearHustle
 
             foreach (var entry in Agenda)
                 GetColleague(entry.Author);
+            GetColleague(BossName);
             foreach (IngredientUnlock unlock in Week.Unlocks)
                 GetColleague(unlock.Colleague);
             var briefs = new OrderBrief[tasks.Length];
@@ -363,6 +379,7 @@ namespace NewYearHustle
                     "Веду заказы и слежу за сроками. Если клиент просит что-то странное, записываю дословно. Так потом легче свериться.", portrait),
                 "Саша" => new Colleague(name, "Менеджер по съёмкам и внешним заказам",
                     "Организую съёмки и разбираюсь с реквизитом. Если не отвечаю, скорее всего, стою за камерой. Лучше пришли фото.", portrait),
+                BossName => new Colleague(name, "Руководитель", "Слежу за сроками заказов и премиями.", portrait),
                 _ => new Colleague(name, role, about, portrait)
             };
             colleagues.Add(name, contact);
@@ -381,6 +398,7 @@ namespace NewYearHustle
         }
 
         internal bool HasIncomingCall => HasCall();
+        internal bool WaitingForBossReply => bossReply != null;
 
         private bool HasCall(Colleague contact = null)
         {
@@ -399,6 +417,7 @@ namespace NewYearHustle
             Array.Clear(ingredientNotices, 0, ingredientNotices.Length);
             arrived = 0;
             dayStart = null;
+            bossReply = null;
             shift = null;
             selected = null;
             foreach (Colleague contact in colleagues.Values)
@@ -446,6 +465,7 @@ namespace NewYearHustle
         internal void RestartDay(Shift currentShift)
         {
             shift = currentShift;
+            bossReply = null;
             if (dayStart == null)
                 return;
 
@@ -515,6 +535,33 @@ namespace NewYearHustle
                 RefreshFeed();
             }
             return newCall;
+        }
+
+        internal void ShowBossWarning(Shift currentShift, Action answered)
+        {
+            shift = currentShift;
+            var boss = colleagues[BossName];
+            var warning = BossWarnings[Math.Min(shift.Overdue, BossWarnings.Length) - 1];
+            PuddleMessage message = AddMessage(boss, boss.Name, shift.Minute, warning.Message);
+            bossReply = message;
+            boss.Unread++;
+            boss.ScrollToLatest = true;
+            SelectConversation(boss);
+            message.SetReplies(new[] { warning.Reply }, _ =>
+            {
+                if (bossReply != message)
+                    return;
+
+                bossReply = null;
+                message.SetReplies(Array.Empty<string>(), null);
+                AddOwnMessage(boss, warning.Reply);
+                boss.ScrollToLatest = true;
+                RefreshContactList();
+                RefreshHeader();
+                RefreshFeed();
+                answered();
+            });
+            RefreshFeed();
         }
 
         internal void MarkSeen()
@@ -631,6 +678,9 @@ namespace NewYearHustle
 
         private void SelectConversation(Colleague contact)
         {
+            if (WaitingForBossReply && contact.Name != BossName)
+                return;
+
             CloseProfile();
             if (selected != contact)
             {
@@ -655,15 +705,19 @@ namespace NewYearHustle
         private void RefreshHeader()
         {
             bool busy = selected.BusyUntil > 0;
-            dialogStatus.text = busy ? "Занят" : "На связи";
-            dialogStatus.color = busy ? Palette.Gold : Palette.Empty;
+            dialogStatus.text = WaitingForBossReply ? "Нужен ответ" : busy ? "Занят" : "На связи";
+            dialogStatus.color = WaitingForBossReply || busy ? Palette.Gold : Palette.Empty;
             bool canUnlock = (shift?.AvailableUnlockFor(selected.Name) ?? -1) >= 0;
             dialogActionCaption.text = canUnlock ? "Открыть предмет" : "Помоги с задачей";
+            dialogHelp.gameObject.SetActive(selected.Name != BossName);
             dialogHelp.interactable = canUnlock || HasHelpTask(selected);
         }
 
         private void UseDialogAction()
         {
+            if (selected.Name == BossName)
+                return;
+
             int index = shift?.AvailableUnlockFor(selected.Name) ?? -1;
             if (index < 0)
             {
@@ -715,6 +769,9 @@ namespace NewYearHustle
 
         private void OpenProfile(Colleague contact)
         {
+            if (WaitingForBossReply)
+                return;
+
             ShowProfile(contact);
             SetTaskPicker(false);
             changed();

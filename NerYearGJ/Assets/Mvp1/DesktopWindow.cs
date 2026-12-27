@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 
@@ -15,6 +16,7 @@ namespace NewYearHustle
         private readonly TextMeshProUGUI titleLabel;
         private readonly Rect initialRect;
         private readonly GameObject restoreGlyph;
+        private readonly List<UnityEngine.UI.Button> controls = new();
         private Rect restoredRect;
         private Vector2 dragPosition;
         private bool maximized;
@@ -76,7 +78,7 @@ namespace NewYearHustle
             var button = DesktopUi.Box(titleBar, name, 0, 4, 25, 22);
             button.anchorMin = button.anchorMax = Vector2.one;
             button.anchoredPosition = new Vector2(rightOffset, -4);
-            ui.Button(button, Palette.Desktop, action, out _);
+            controls.Add(ui.Button(button, Palette.Desktop, action, out _));
             return button;
         }
 
@@ -120,6 +122,12 @@ namespace NewYearHustle
         {
             State = state;
             Bounds.gameObject.SetActive(IsOpen);
+        }
+
+        internal void LockControls(bool locked)
+        {
+            foreach (var control in controls)
+                control.interactable = !locked;
         }
 
         internal void SetFocused(bool focused)
