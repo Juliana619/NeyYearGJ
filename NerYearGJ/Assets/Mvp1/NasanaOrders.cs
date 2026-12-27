@@ -18,6 +18,8 @@ namespace NewYearHustle
         private const int TitleWidth = InnerWidth - TextLeft - 92;
         private const int DescriptionWidth = InnerWidth - 24;
         private const int DescriptionTop = 13;
+        private const int TagGap = 4;
+        private static readonly Color[] TagColors = { Palette.People, Palette.Phenomenon, Palette.Material, Palette.Product };
 
         private enum Tab
         {
@@ -67,6 +69,9 @@ namespace NewYearHustle
             internal OrderBrief Brief { get; }
             internal RectTransform Bounds;
             internal RectTransform Header;
+            internal RectTransform Tags;
+            internal RectTransform Divider;
+            internal float HeaderHeight;
             internal RectTransform Visual;
             internal float ShakeUntil;
             internal UnityEngine.UI.LayoutElement Layout;
@@ -259,9 +264,12 @@ namespace NewYearHustle
             authorBounds.sizeDelta = new Vector2(authorWidth, authorHeight);
             authorName.rectTransform.sizeDelta = authorBounds.sizeDelta;
 
-            float headerHeight = Mathf.Max(58, authorTop + authorHeight + 8);
-            SetHeight(row.Header, headerHeight);
-            ui.Panel(DesktopUi.Box(row.Header, "DeadlineDivider", InnerWidth - 86, 6, 1, headerHeight - 12), Palette.Line);
+            float tagsTop = authorTop + authorHeight + 4;
+            row.HeaderHeight = Mathf.Max(58, tagsTop + 4);
+            SetHeight(row.Header, row.HeaderHeight);
+            row.Tags = BuildTags(ui, row, tagsTop);
+            row.Divider = DesktopUi.Box(row.Header, "DeadlineDivider", InnerWidth - 86, 6, 1, row.HeaderHeight - 12);
+            ui.Panel(row.Divider, Palette.Line);
             row.Deadline = ui.Label(row.Header, "Deadline", "", new Rect(InnerWidth - 82, 6, 55, 20),
                 14, Palette.Ink, true, TextAlignmentOptions.MidlineRight);
             row.Status = ui.Label(row.Header, "Status", "", new Rect(InnerWidth - 82, 27, 73, 20),
@@ -269,6 +277,53 @@ namespace NewYearHustle
             row.Toggle = ui.Label(row.Header, "Toggle", "+", new Rect(InnerWidth - 25, 6, 18, 20),
                 16, Palette.Pine, true, TextAlignmentOptions.Center);
             return row;
+        }
+
+        private static RectTransform BuildTags(DesktopUi ui, OrderRow row, float top)
+        {
+            const int padding = 6;
+            var tags = DesktopUi.Box(row.Header, "Tags", TextLeft, top, TitleWidth, 0);
+            for (int i = 0; i < row.Brief.HintCount; i++)
+            {
+                var tag = DesktopUi.Box(tags, "Tag", 0, 0, TitleWidth, 20);
+                ui.Panel(tag, TagColors[i % TagColors.Length]);
+                var label = ui.Label(tag, "Caption", row.Brief.HintCaptionAt(i),
+                    new Rect(padding, 2, TitleWidth - 2 * padding, 20), 13, Palette.Ink);
+                label.textWrappingMode = TextWrappingModes.Normal;
+                float width = Mathf.Min(TitleWidth, Mathf.Ceil(label.GetPreferredValues(label.text).x) + 2 * padding + 1);
+                float height = Mathf.Max(22, MeasureText(label, width - 2 * padding) + 4);
+                tag.sizeDelta = new Vector2(width, height);
+                label.rectTransform.sizeDelta = new Vector2(width - 2 * padding, height - 4);
+                tag.gameObject.SetActive(false);
+            }
+            return tags;
+        }
+
+        private static float LayoutTags(OrderRow row, bool expanded)
+        {
+            float left = 0;
+            float top = 0;
+            float lineHeight = 0;
+            for (int i = 0; i < row.Tags.childCount; i++)
+            {
+                var tag = (RectTransform)row.Tags.GetChild(i);
+                bool visible = !expanded && row.Brief.IsPinned(i);
+                tag.gameObject.SetActive(visible);
+                if (!visible)
+                    continue;
+
+                Vector2 size = tag.sizeDelta;
+                if (left > 0 && left + size.x > TitleWidth)
+                {
+                    left = 0;
+                    top += lineHeight + TagGap;
+                    lineHeight = 0;
+                }
+                tag.anchoredPosition = new Vector2(left, -top);
+                left += size.x + TagGap;
+                lineHeight = Mathf.Max(lineHeight, size.y);
+            }
+            return top + lineHeight;
         }
 
         private static void DrawAvatar(DesktopUi ui, RectTransform header, string author, Action showAuthor)
@@ -600,8 +655,12 @@ namespace NewYearHustle
                 if (!row.Bounds.gameObject.activeSelf)
                     continue;
 
-                float headerHeight = row.Header.rect.height;
-                float expandedHeight = i == expandedOrder ? LayoutDetails(row, headerHeight) : 0;
+                bool expanded = i == expandedOrder;
+                float tagsHeight = LayoutTags(row, expanded);
+                float headerHeight = Mathf.Max(row.HeaderHeight, -row.Tags.anchoredPosition.y + tagsHeight + 4);
+                SetHeight(row.Header, headerHeight);
+                SetHeight(row.Divider, headerHeight - 12);
+                float expandedHeight = expanded ? LayoutDetails(row, headerHeight) : 0;
                 row.Layout.preferredHeight = headerHeight + expandedHeight + 4;
             }
 

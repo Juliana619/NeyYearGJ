@@ -9,6 +9,7 @@ namespace NewYearHustle
     {
         private readonly (int Index, int Start, int Length)[] spans;
         private readonly bool[] pinned;
+        private readonly string[] captions;
 
         internal string Title { get; }
         internal string Author { get; }
@@ -23,6 +24,7 @@ namespace NewYearHustle
             OriginalDescription = order.Client.Length == 0 ? order.Message : $"{order.Message}\n\nДля кого · {order.Client}";
             string[] anchors = order.InlineHints.Split('\n', StringSplitOptions.RemoveEmptyEntries);
             pinned = new bool[anchors.Length];
+            captions = order.Hint.Split('\n', StringSplitOptions.RemoveEmptyEntries);
             var matches = new List<(int Index, int Start, int Length)>();
             for (int i = 0; i < anchors.Length; i++)
             {
@@ -39,6 +41,10 @@ namespace NewYearHustle
         }
 
         internal static OrderBrief For(Order order) => new OrderBrief(order);
+
+        internal bool IsPinned(int index) => pinned[index];
+
+        internal string HintCaptionAt(int index) => captions[index];
 
         internal bool Pin(int index)
         {
