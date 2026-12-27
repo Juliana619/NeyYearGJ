@@ -346,25 +346,18 @@ namespace NewYearHustle
             return true;
         }
 
-        internal static (Item Product, Item Alternative) MergeOptions(Item first, Item second)
+        private static Item MergeResult(Item first, Item second)
         {
-            Item product = Item.Empty;
             foreach (var recipe in Week.Recipes)
             {
-                bool matches = first == recipe.First && second == recipe.Second
-                    || first == recipe.Second && second == recipe.First;
-                if (!matches)
-                    continue;
-
-                if (product != Item.Empty)
-                    return (product, recipe.Product);
-                product = recipe.Product;
+                if ((first == recipe.First && second == recipe.Second) || (first == recipe.Second && second == recipe.First))
+                    return recipe.Product;
             }
 
-            return (product, Item.Empty);
+            return Item.Empty;
         }
 
-        internal string MoveOrMerge(int from, int to, out BoardMove move, Item choice = Item.Empty)
+        internal string MoveOrMerge(int from, int to, out BoardMove move)
         {
             move = BoardMove.None;
             if (Phase != ShiftPhase.Playing || from == to || board[from] == Item.Empty)
@@ -372,7 +365,7 @@ namespace NewYearHustle
 
             Item first = board[from];
             Item second = board[to];
-            if (second == Item.Empty && choice == Item.Empty)
+            if (second == Item.Empty)
             {
                 board[from] = Item.Empty;
                 board[to] = first;
@@ -381,15 +374,9 @@ namespace NewYearHustle
             }
 
             move = BoardMove.Rejected;
-            var (product, alternative) = MergeOptions(first, second);
+            Item product = MergeResult(first, second);
             if (product == Item.Empty)
                 return "Для этой пары нет рецепта.";
-
-            if (alternative != Item.Empty && choice == Item.Empty)
-                return "Выбери результат мержа.";
-
-            if (choice != Item.Empty && choice != product && choice != alternative)
-                return "Этот рецепт недоступен для выбранных предметов.";
 
             if (Mood >= MergeCost)
                 Mood -= MergeCost;
@@ -399,12 +386,11 @@ namespace NewYearHustle
                 return "Настроение и энергия закончились. Возьми перерыв.";
 
             move = BoardMove.Merged;
-            Item result = choice == Item.Empty ? product : choice;
             board[from] = Item.Empty;
-            board[to] = result;
+            board[to] = product;
             Occupied--;
             Advance(MergeMinutes);
-            return $"Готово — {Name(result)}. Мерж занял {MergeMinutes} мин.";
+            return $"Готово — {Name(product)}. Мерж занял {MergeMinutes} мин.";
         }
 
         internal string Submit(int slot, int orderIndex)

@@ -57,9 +57,6 @@ namespace NewYearHustle
         {
             Item.Lantern => "Фонарик",
             Item.MythicalCreature => "Существо",
-            Item.TinSoldier => "Солдатик",
-            Item.SugaredCranberries => "Клюква",
-            Item.FireBreathingDragon => "Дракончик",
             _ => Shift.Name(item)
         };
 

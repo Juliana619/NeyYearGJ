@@ -17,10 +17,7 @@ namespace NewYearHustle
         Plant,
         Sugar,
         MythicalCreature,
-        TinSoldier,
-        SugaredCranberries,
-        FireBreathingDragon,
-        Cat,
+        Cat = 16,
         Bird,
         CocoaPowder,
         Dough,
@@ -198,9 +195,6 @@ namespace NewYearHustle
             (Item.CocoaPowder, Item.CandyCane, Item.CandyCaneCocoa),
             (Item.Bubbles, Item.Mandarin, Item.MandarinSoda),
             (Item.Bubbles, Item.Sugar, Item.FizzingCandy),
-            (Item.Person, Item.Metal, Item.TinSoldier),
-            (Item.Plant, Item.Sugar, Item.SugaredCranberries),
-            (Item.MythicalCreature, Item.Fire, Item.FireBreathingDragon),
         };
 
         internal static readonly Order[] Orders =
@@ -460,9 +454,6 @@ namespace NewYearHustle
             Item.CandyCaneCocoa => "Какао с леденцом",
             Item.MandarinSoda => "Мандариновая газировка",
             Item.FizzingCandy => "Шипучие конфеты",
-            Item.TinSoldier => "Оловянный солдатик",
-            Item.SugaredCranberries => "Клюква в сахаре",
-            Item.FireBreathingDragon => "Огнедышащий дракончик",
             _ => string.Empty
         };
     }

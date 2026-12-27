@@ -16,7 +16,7 @@ namespace NewYearHustle
 
     internal sealed class ItemArt
     {
-        private readonly Sprite[] sprites = new Sprite[Enum.GetValues(typeof(Item)).Length];
+        private readonly Dictionary<Item, Sprite> sprites = new();
         private readonly List<Sprite> placeholders = new List<Sprite>();
 
         internal ItemArt(ItemSpriteOverride[] overrides)
@@ -25,25 +25,26 @@ namespace NewYearHustle
             {
                 foreach (ItemSpriteOverride entry in overrides)
                 {
-                    int index = (int)entry.Kind;
-                    if (index > 0 && index < sprites.Length && entry.Sprite != null)
-                        sprites[index] = entry.Sprite;
+                    if (entry.Kind != Item.Empty && Enum.IsDefined(typeof(Item), entry.Kind) && entry.Sprite != null)
+                        sprites[entry.Kind] = entry.Sprite;
                 }
             }
 
-            for (int i = 1; i < sprites.Length; i++)
+            foreach (Item item in Enum.GetValues(typeof(Item)))
             {
-                if (sprites[i] != null)
+                if (item == Item.Empty || sprites.ContainsKey(item))
                     continue;
 
-                sprites[i] = CreatePlaceholder((Item)i);
-                placeholders.Add(sprites[i]);
+                Sprite sprite = CreatePlaceholder(item);
+                sprites.Add(item, sprite);
+                placeholders.Add(sprite);
             }
         }
 
         internal void Render(UnityEngine.UI.Image image, Item item)
         {
-            image.sprite = sprites[(int)item];
+            sprites.TryGetValue(item, out Sprite sprite);
+            image.sprite = sprite;
             image.preserveAspect = true;
             image.enabled = image.sprite != null;
         }
@@ -73,11 +74,6 @@ namespace NewYearHustle
                 Item.Plant => ("00000000/01100110/01211210/00122100/00011000/00011000/01111110/00000000", Palette.Wallpaper),
                 Item.Sugar => ("00000000/00000000/00011000/00133100/01333310/13323331/11111111/00000000", Palette.Material),
                 Item.MythicalCreature => ("00000000/01000010/01211210/00133100/01322310/01233210/00122100/00011000", Palette.Product),
-                Item.TinSoldier => ("00011000/00122100/00033000/00111100/01222210/01222210/00011000/00010000", Palette.Warning),
-                Item.SugaredCranberries => ("00000000/00011000/01123100/13222210/12223221/01322221/00111110/00000000",
-                    (Color)new Color32(183, 70, 91, 255)),
-                Item.FireBreathingDragon => ("00000010/10000121/12101110/12212331/01222110/00122212/00012211/00111100",
-                    Palette.Wallpaper),
                 _ => ("00000000/00111100/01222210/01233210/01233210/01222210/00111100/00000000", Palette.Product)
             };
             string[] rows = pattern.Split('/');

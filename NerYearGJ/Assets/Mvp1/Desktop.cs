@@ -57,11 +57,6 @@ namespace NewYearHustle
         private TextMeshProUGUI helpCaption;
         private Item[] shownItems = Array.Empty<Item>();
         private Generator shownGenerator;
-        private bool pickingMerge;
-        private int mergeFrom;
-        private int mergeTo;
-        private Item mergeFirst;
-        private Item mergeSecond;
         private RectTransform tooltip;
         private TextMeshProUGUI tooltipLabel;
         private int hoveredSlot = -1;
@@ -86,7 +81,6 @@ namespace NewYearHustle
             internal UnityEngine.UI.Image Icon;
             internal TextMeshProUGUI Caption;
             internal TextMeshProUGUI Info;
-            internal UnityEngine.UI.Button Button;
             internal UnityEngine.UI.Image Background;
         }
 
@@ -307,9 +301,8 @@ namespace NewYearHustle
             helpTiles = new HelpTile[capacity];
             for (int i = 0; i < helpTiles.Length; i++)
             {
-                int index = i;
                 var card = DesktopUi.Box(content, "PossibleItem", 0, 0, PickerTileWidth - 4, PickerTileHeight - 4);
-                var button = ui.Button(card, Palette.Paper, () => SelectPickerItem(index), out var background);
+                var background = ui.Panel(card, Palette.Paper);
                 var tile = DesktopUi.Box(card, "Tile", 24, 1, 62, 62);
                 ui.Frame(tile, Palette.Empty, inset: true);
                 var icon = ui.Panel(DesktopUi.Box(tile, "Icon", 9, 9, 44, 44), Color.white);
@@ -323,7 +316,7 @@ namespace NewYearHustle
                     alignment: TextAlignmentOptions.Center);
                 helpTiles[i] = new HelpTile
                 {
-                    Bounds = card, Icon = icon, Caption = caption, Info = info, Button = button, Background = background
+                    Bounds = card, Icon = icon, Caption = caption, Info = info, Background = background
                 };
             }
 
@@ -332,27 +325,10 @@ namespace NewYearHustle
 
         private void OpenGeneratorHelp(Generator generator)
         {
-            pickingMerge = false;
             shownGenerator = generator;
             shownItems = generatorItems[(int)generator];
-            OpenPicker(GeneratorNames[(int)generator], "Предметы выпадают случайно");
-        }
-
-        private void OpenMergeChoice(int from, int to, Item product, Item alternative)
-        {
-            pickingMerge = true;
-            mergeFrom = from;
-            mergeTo = to;
-            mergeFirst = shift.ItemAt(from);
-            mergeSecond = shift.ItemAt(to);
-            shownItems = new[] { product, alternative };
-            OpenPicker("Мерж", "Выбери результат");
-        }
-
-        private void OpenPicker(string title, string caption)
-        {
-            generatorHelp.SetTitle(title);
-            helpCaption.text = caption;
+            generatorHelp.SetTitle(GeneratorNames[(int)generator]);
+            helpCaption.text = "Предметы выпадают случайно";
             generatorHelp.SetState(WindowState.Open);
             RenderPicker();
             FocusGeneratorHelp();
@@ -377,16 +353,6 @@ namespace NewYearHustle
                 itemArt.Render(tile.Icon, item);
                 tile.Caption.text = Shift.Name(item);
 
-                tile.Button.enabled = pickingMerge;
-                tile.Background.raycastTarget = pickingMerge;
-                if (pickingMerge)
-                {
-                    tile.Background.color = Palette.Product;
-                    tile.Info.text = $"{Shift.MergeMinutes} мин";
-                    tile.Button.interactable = shift.Phase == ShiftPhase.Playing;
-                    continue;
-                }
-
                 bool available = shift.HasIngredient(shownGenerator, item);
                 tile.Background.color = available ? Palette.People : Palette.Empty;
                 if (available)
@@ -397,23 +363,6 @@ namespace NewYearHustle
                     tile.Info.text = shift.Day < unlock.Day ? $"С {unlock.Day} дек." : $"{unlock.Colleague} · Puddle";
                 }
             }
-        }
-
-        private void SelectPickerItem(int index)
-        {
-            if (!pickingMerge || index >= shownItems.Length)
-                return;
-
-            Item item = shownItems[index];
-            CloseGeneratorHelp();
-
-            if (shift.ItemAt(mergeFrom) != mergeFirst || shift.ItemAt(mergeTo) != mergeSecond)
-            {
-                Apply(() => "Пара на доске изменилась. Выбери предметы снова.");
-                return;
-            }
-
-            CompleteMerge(mergeFrom, mergeTo, item);
         }
 
         private void FocusGeneratorHelp()
@@ -427,7 +376,6 @@ namespace NewYearHustle
         {
             generatorHelp.SetState(WindowState.Closed);
             shownItems = Array.Empty<Item>();
-            pickingMerge = false;
             if (windows[(int)WindowId.Board].IsOpen)
                 FocusWindow(WindowId.Board);
         }
@@ -674,7 +622,6 @@ namespace NewYearHustle
         {
             generatorHelp.Reset(WindowState.Closed);
             shownItems = Array.Empty<Item>();
-            pickingMerge = false;
             for (int i = 0; i < windows.Length; i++)
             {
                 WindowState startingState = (WindowId)i switch
@@ -881,21 +828,8 @@ namespace NewYearHustle
 
         private void MoveOrMerge(int from, int to)
         {
-            var (product, alternative) = Shift.MergeOptions(shift.ItemAt(from), shift.ItemAt(to));
-            if (alternative != Item.Empty)
-            {
-                Refresh();
-                OpenMergeChoice(from, to, product, alternative);
-                return;
-            }
-
-            CompleteMerge(from, to, Item.Empty);
-        }
-
-        private void CompleteMerge(int from, int to, Item choice)
-        {
             BoardMove move = BoardMove.None;
-            Apply(() => shift.MoveOrMerge(from, to, out move, choice));
+            Apply(() => shift.MoveOrMerge(from, to, out move));
             if (move == BoardMove.Merged || move == BoardMove.Rejected)
                 cells[to].PlayMergeFeedback(move == BoardMove.Merged);
         }
