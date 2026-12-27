@@ -61,8 +61,8 @@ namespace NewYearHustle
 
         internal static RoomActionInfo For(RoomAction action) => action switch
         {
-            RoomAction.Snack => new RoomActionInfo("Холодильник", "Перекусить", 15, 2, 0),
-            RoomAction.Pet => new RoomActionInfo("Кот", "Погладить", 10, 0, 2),
+            RoomAction.Snack => new RoomActionInfo("Холодильник", "Перекусить", 15, 10, 0),
+            RoomAction.Pet => new RoomActionInfo("Кот", "Погладить", 10, 0, 10),
             RoomAction.Sleep => new RoomActionInfo("Кровать", "Поспать", 120, Shift.MaxEnergy, 0),
             RoomAction.Computer => new RoomActionInfo("Компьютер", "Вернуться к работе", 0, 0, 0),
             _ => throw new ArgumentOutOfRangeException(nameof(action))
@@ -74,8 +74,8 @@ namespace NewYearHustle
         internal const int Columns = 7;
         internal const int Rows = 5;
         internal const int SlotCount = Columns * Rows;
-        internal const int MaxEnergy = 6;
-        internal const int MaxMood = 6;
+        internal const int MaxEnergy = 24;
+        internal const int MaxMood = 24;
         internal const int MaxOverdue = 3;
         internal const int StartMinute = 9 * 60;
         internal const int DrawMinutes = 5;
@@ -84,8 +84,8 @@ namespace NewYearHustle
         internal const int HintMoodCost = 1;
         internal const int RecipeHintMinutes = 25;
         internal const int BreakMinutes = 25;
-        internal const int BreakEnergy = 4;
-        internal const int BreakMood = 3;
+        internal const int BreakEnergy = 12;
+        internal const int BreakMood = 10;
         internal const int GeneratorCount = 3;
 
         private const int DeadlineGraceMinutes = 120;

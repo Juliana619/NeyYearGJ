@@ -30,6 +30,7 @@ namespace NewYearHustle
         private const int TabSpace = 450;
         private const int PuddleIndex = (int)WindowId.Puddle;
         private const int BadgeWidth = 18;
+        private const int MeterSegments = 6;
         private static readonly int[] CompactTabWidths = { 78, 82, 91, 99, 76 };
 
         private readonly RectTransform[] tabs = new RectTransform[ProgramCount];
@@ -39,8 +40,8 @@ namespace NewYearHustle
         private readonly TextMeshProUGUI[] launcherLabels = new TextMeshProUGUI[ProgramCount];
         private readonly UnityEngine.UI.Image puddleBadge;
         private readonly TextMeshProUGUI puddleBadgeLabel;
-        private readonly UnityEngine.UI.Image[] energyBars = new UnityEngine.UI.Image[Shift.MaxEnergy];
-        private readonly UnityEngine.UI.Image[] moodBars = new UnityEngine.UI.Image[Shift.MaxMood];
+        private readonly UnityEngine.UI.Image[] energyBars = new UnityEngine.UI.Image[MeterSegments];
+        private readonly UnityEngine.UI.Image[] moodBars = new UnityEngine.UI.Image[MeterSegments];
         private readonly UnityEngine.UI.Image startFace;
         private readonly RectTransform launcher;
         private readonly TextMeshProUGUI energy;
@@ -88,8 +89,11 @@ namespace NewYearHustle
             var cheat = DesktopUi.Box(bar, "Break", 586, 10, 182, 40);
             ui.Button(cheat, Palette.Gold, takeBreak, out _);
             ui.DisplayLabel(cheat, "Caption", $"Перерыв · {Shift.BreakMinutes} мин", new Rect(10, 2, 162, 20), 15, Palette.Ink, true);
-            ui.DisplayLabel(cheat, "Cost", $"Энергия +{Shift.BreakEnergy} · Настроение +{Shift.BreakMood}",
+            var breakCost = ui.DisplayLabel(cheat, "Cost", $"Энергия +{Shift.BreakEnergy} · Настроение +{Shift.BreakMood}",
                 new Rect(10, 21, 162, 15), 11, Palette.Ink);
+            breakCost.enableAutoSizing = true;
+            breakCost.fontSizeMin = 9;
+            breakCost.fontSizeMax = 11;
 
             var tray = DesktopUi.Box(bar, "Tray", 778, 9, 490, 42);
             ui.Frame(tray, Palette.Empty, inset: true);
@@ -134,17 +138,24 @@ namespace NewYearHustle
             for (int i = 0; i < units.Length; i++)
             {
                 var cell = DesktopUi.Box(tray, name + "Unit", x + i * 21, 24, 17, 9);
-                units[i] = ui.Panel(cell, Palette.Line);
+                ui.Panel(cell, Palette.Line);
+                units[i] = ui.Panel(DesktopUi.Box(cell, "Fill", 0, 0, 17, 9), Palette.PineLight);
             }
 
             return ui.DisplayLabel(tray, name, "", new Rect(x, 3, 132, 17), 13, Palette.Ink, true);
         }
 
-        private static void RenderMeter(TextMeshProUGUI label, string name, int value, UnityEngine.UI.Image[] units, Color fill)
+        private static void RenderMeter(TextMeshProUGUI label, string name, int value, int maximum,
+            UnityEngine.UI.Image[] units, Color fill)
         {
-            label.text = $"{name} {value} / {units.Length}";
+            label.text = $"{name} {value} / {maximum}";
+            float filled = value * units.Length / (float)maximum;
             for (int i = 0; i < units.Length; i++)
-                units[i].color = i < value ? fill : Palette.Line;
+            {
+                units[i].color = fill;
+                units[i].rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal,
+                    17 * Mathf.Clamp01(filled - i));
+            }
         }
 
         internal static string TitleFor(WindowId window) => window switch
@@ -278,8 +289,8 @@ namespace NewYearHustle
             date.text = $"{shift.Day} декабря";
             clock.text = Shift.Clock(shift.Minute);
             clock.color = shift.OnPace ? Palette.Ink : Palette.Warning;
-            RenderMeter(energy, "Энергия", shift.Energy, energyBars, Palette.PineLight);
-            RenderMeter(mood, "Настроение", shift.Mood, moodBars, Palette.Gold);
+            RenderMeter(energy, "Энергия", shift.Energy, Shift.MaxEnergy, energyBars, Palette.PineLight);
+            RenderMeter(mood, "Настроение", shift.Mood, Shift.MaxMood, moodBars, Palette.Gold);
             overdue.text = $"{shift.Overdue} / {Shift.MaxOverdue}";
             overdue.color = shift.Overdue > 0 ? Palette.Warning : Palette.Ink;
         }
