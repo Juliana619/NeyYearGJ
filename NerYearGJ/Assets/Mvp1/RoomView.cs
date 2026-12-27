@@ -95,6 +95,7 @@ namespace NewYearHustle
         private readonly RectTransform notice;
         private readonly TextMeshProUGUI noticeText;
         private readonly TextMeshProUGUI resources;
+        private readonly HeroSpeech speech;
 
         private Shift shift;
         private Prop hovered;
@@ -201,6 +202,7 @@ namespace NewYearHustle
             tooltipTitle = ui.Label(tooltip, "Object", "", new Rect(10, 7, TooltipWidth - 20, 23), 17, TextColor, true);
             tooltipCost = ui.Label(tooltip, "Cost", "", new Rect(10, 31, TooltipWidth - 20, 37), 14, DetailColor);
 
+            speech = new HeroSpeech(hud, ui, new Rect(viewSize.x - 510, viewSize.y - 115, 484, 92));
             Close();
         }
 
@@ -374,6 +376,7 @@ namespace NewYearHustle
             scene.anchoredPosition = Vector2.zero;
             fade.alpha = 1;
             hud.gameObject.SetActive(true);
+            speech.Hide();
             tooltip.gameObject.SetActive(false);
             notice.gameObject.SetActive(false);
             sleepShade.color = Color.clear;
@@ -397,6 +400,7 @@ namespace NewYearHustle
                 return;
 
             clock += seconds;
+            speech.Tick();
             AnimateMonitor();
             if (doing.HasValue)
             {
@@ -486,8 +490,17 @@ namespace NewYearHustle
 
         private void Select(Prop prop)
         {
-            if (IsOpen && !doing.HasValue && shift.Phase == ShiftPhase.Playing)
-                destination = prop;
+            if (!IsOpen || doing.HasValue || shift.Phase != ShiftPhase.Playing)
+                return;
+
+            if (prop.Action != RoomAction.Computer && shift.RoomRecovery(prop.Info) == (0, 0))
+            {
+                destination = null;
+                speech.Show(Shift.RoomRefusal(prop.Action));
+                return;
+            }
+            speech.Hide();
+            destination = prop;
         }
 
         private void SetHighlight(Prop selected)
@@ -516,9 +529,12 @@ namespace NewYearHustle
             if (!returning)
             {
                 var (energy, mood) = shift.RoomRecovery(prop.Info);
-                string energyText = RecoveryLabel("Энергия", energy, prop.Info.Energy);
-                string moodText = RecoveryLabel("Настроение", mood, prop.Info.Mood);
-                tooltipCost.text = $"{energyText}   {moodText}\n{prop.Info.Minutes} игровых мин";
+                bool restoresEnergy = prop.Info.Energy > 0;
+                int gain = restoresEnergy ? energy : mood;
+                string resource = restoresEnergy ? "Энергия" : "Настроение";
+                tooltipCost.text = gain > 0
+                    ? $"{resource} +{gain}\n{prop.Info.Minutes} игровых мин"
+                    : restoresEnergy ? "Энергия уже заполнена" : "Настроение уже заполнено";
             }
 
             Vector2 topLeft = new Vector2(16, viewSize.y - 137);
@@ -535,9 +551,6 @@ namespace NewYearHustle
             topLeft.y = Mathf.Clamp(topLeft.y, 10, viewSize.y - height - 10);
             tooltip.anchoredPosition = new Vector2(topLeft.x, -topLeft.y);
         }
-
-        private static string RecoveryLabel(string label, int gain, int maximum) =>
-            gain < maximum ? $"{label} +{gain} (до +{maximum})" : $"{label} +{gain}";
 
         private void AnimateMonitor()
         {

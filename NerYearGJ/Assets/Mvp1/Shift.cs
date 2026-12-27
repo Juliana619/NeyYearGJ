@@ -434,6 +434,9 @@ namespace NewYearHustle
                 return string.Empty;
 
             var (energy, mood) = RoomRecovery(activity);
+            if (energy == 0 && mood == 0)
+                return RoomRefusal(action);
+
             Energy += energy;
             Mood += mood;
             Advance(activity.Minutes);
@@ -444,8 +447,17 @@ namespace NewYearHustle
                 RoomAction.Pet => "Погладили кота",
                 _ => "Сон"
             };
-            return $"{outcome} · {activity.Minutes} мин · Энергия +{energy} · Настроение +{mood}";
+            string gain = energy > 0 ? $"Энергия +{energy}" : $"Настроение +{mood}";
+            return $"{outcome} · {activity.Minutes} мин · {gain}";
         }
+
+        internal static string RoomRefusal(RoomAction action) => action switch
+        {
+            RoomAction.Snack => "Не хочу сейчас есть, мне надо работать.",
+            RoomAction.Pet => "Прости котик, мне надо работать.",
+            RoomAction.Sleep => "Не хочу сейчас спать, мне надо работать.",
+            _ => string.Empty
+        };
 
         private void Advance(int minutes)
         {
