@@ -422,7 +422,7 @@ namespace NewYearHustle
             Item.BullfinchCard => "Открытка со снегирями",
             Item.ChristmasTree => "Новогодняя ёлка",
             Item.Fireworks => "Салют",
-            Item.Gingerbread => "Пряник",
+            Item.Gingerbread => "Имбирный пряник",
             Item.GingerbreadPerson => "Пряничный человечек",
             Item.Lantern => "Новогодний фонарик",
             Item.FatherFrostHat => "Шапка Деда Мороза",

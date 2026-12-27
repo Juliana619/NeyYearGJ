@@ -67,8 +67,24 @@ namespace NewYearHustle
             tile.color = Palette.ItemColor(shown);
             itemArt.Render(icon, shown);
             label.enabled = shown != Item.Empty;
+            FitCaption(shown == Item.Gingerbread);
             label.text = ShortName(shown);
             dot.SetActive(shown == Item.Empty);
+        }
+
+        private void FitCaption(bool twoLines)
+        {
+            TextWrappingModes wrapping = twoLines ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
+            if (label.textWrappingMode == wrapping)
+                return;
+
+            label.textWrappingMode = wrapping;
+            float size = face.rect.width;
+            float iconInset = twoLines ? 22 : 16;
+            float captionHeight = twoLines ? 31 : 18;
+            DesktopUi.Place(icon.rectTransform, new Rect(iconInset, twoLines ? 5 : 8,
+                size - 2 * iconInset, size - 2 * iconInset));
+            DesktopUi.Place(label.rectTransform, new Rect(3, size - captionHeight - 4, size - 6, captionHeight));
         }
 
         internal void PlayMergeFeedback(bool success)
