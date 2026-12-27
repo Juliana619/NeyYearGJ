@@ -1,0 +1,210 @@
+using System;
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace NewYearHustle
+{
+    internal sealed class PuddleMessage
+    {
+        private const float Gap = 6;
+        private const float TextTop = 34;
+        private readonly DesktopUi ui;
+        private readonly RectTransform surface;
+        private readonly LayoutElement layout;
+        private readonly TextMeshProUGUI authorName;
+        private readonly TextMeshProUGUI contextLabel;
+        private readonly TextMeshProUGUI body;
+        private readonly float left;
+        private readonly float width;
+        private readonly List<ReplyButton> replies = new();
+        private RectTransform attachment;
+        private Button saveButton;
+        private TextMeshProUGUI saveCaption;
+        private Action<int> onReply;
+        private int replyCount;
+        private bool layoutPending;
+
+        private sealed class ReplyButton
+        {
+            internal RectTransform Bounds;
+            internal TextMeshProUGUI Label;
+        }
+
+        internal PuddleMessage(DesktopUi ui, ScrollRect feed, string author, string context, string text,
+            Texture2D portrait = null, Action openProfile = null, bool outgoing = false)
+        {
+            this.ui = ui;
+            RectTransform row = DesktopUi.ListRow(feed, outgoing ? "OwnMessage" : "Message", 0);
+            layout = row.GetComponent<LayoutElement>();
+            float inset = outgoing ? 84 : 0;
+            float surfaceWidth = feed.viewport.rect.width - 8 - inset;
+            surface = DesktopUi.Box(row, "Card", inset, 0, surfaceWidth, 0);
+            ui.Panel(surface, outgoing ? Palette.People : Palette.Paper);
+
+            left = openProfile == null ? 12 : 62;
+            width = surfaceWidth - left - 12;
+            if (openProfile != null)
+            {
+                var avatar = new PuddlePortrait(ui, surface, "Avatar", new Rect(10, 9, 41, 41), openProfile);
+                avatar.Set(author, portrait);
+            }
+
+            authorName = ui.Label(surface, "Author", author, new Rect(left, 6, width, 25), 16, Palette.Ink, true);
+            TruncateLine(authorName);
+            contextLabel = ui.Label(surface, "Context", context, new Rect(left, 7, width, 24), 12, Palette.Muted);
+            TruncateLine(contextLabel);
+
+            body = ui.Label(surface, "Body", text, new Rect(left, TextTop, width, 0), 15,
+                Palette.Ink, alignment: TextAlignmentOptions.TopLeft);
+            body.textWrappingMode = TextWrappingModes.Normal;
+            Layout();
+        }
+
+        internal void SetText(string text)
+        {
+            body.text = text;
+            Layout();
+        }
+
+        internal void SetReplies(string[] options, Action<int> selected)
+        {
+            onReply = selected;
+            replyCount = options.Length;
+            for (int i = 0; i < replyCount; i++)
+            {
+                if (i == replies.Count)
+                {
+                    int index = i;
+                    RectTransform rect = DesktopUi.Box(surface, "Reply" + (index + 1), 0, 0, 0, 0);
+                    ui.Button(rect, Palette.Empty, () => onReply?.Invoke(index), out _);
+                    TextMeshProUGUI label = ui.Label(rect, "Caption", "", new Rect(7, 3, 0, 0),
+                        14, Palette.Ink, alignment: TextAlignmentOptions.Center);
+                    label.textWrappingMode = TextWrappingModes.Normal;
+                    replies.Add(new ReplyButton { Bounds = rect, Label = label });
+                }
+
+                replies[i].Bounds.gameObject.SetActive(true);
+                replies[i].Label.text = options[i];
+            }
+
+            for (int i = replyCount; i < replies.Count; i++)
+                replies[i].Bounds.gameObject.SetActive(false);
+
+            Layout();
+        }
+
+        internal void SetAttachment(DesktopPicture picture, bool saved, Action save)
+        {
+            attachment = DesktopUi.Box(surface, "Attachment", left, 0, width, 86);
+            ui.Frame(attachment, Palette.Empty, inset: true);
+            var thumbnail = ui.Picture(attachment, "Thumbnail", new Rect(6, 6, 131, 74));
+            DesktopUi.SetPicture(thumbnail, picture);
+            TruncateLine(ui.Label(attachment, "Name", picture.Title, new Rect(148, 8, width - 157, 24),
+                15, Palette.Ink, true));
+
+            const float saveWidth = 183;
+            RectTransform button = DesktopUi.Box(attachment, "SavePicture", 148, 42, saveWidth, 34);
+            saveButton = ui.Button(button, Palette.People, save, out _);
+            saveCaption = ui.Label(button, "Caption", "", new Rect(4, 2, saveWidth - 8, 30),
+                14, Palette.Ink, alignment: TextAlignmentOptions.Center);
+            SetSaved(saved);
+            Layout();
+        }
+
+        internal void SetSaved(bool saved)
+        {
+            saveButton.interactable = !saved;
+            saveCaption.text = saved ? "Сохранено" : "Сохранить в папку";
+        }
+
+        internal void LayoutIfPending()
+        {
+            if (layoutPending)
+                Layout();
+        }
+
+        private void Layout()
+        {
+            layoutPending = !surface.gameObject.activeInHierarchy;
+            if (layoutPending)
+                return;
+
+            float nameWidth = Mathf.Min(width * 0.44f, Mathf.Ceil(authorName.GetPreferredValues(authorName.text).x) + 3);
+            authorName.rectTransform.sizeDelta = new Vector2(nameWidth, 25);
+            DesktopUi.Place(contextLabel.rectTransform, new Rect(left + nameWidth + 9, 7, width - nameWidth - 9, 24));
+
+            float textHeight = Measure(body, width);
+            DesktopUi.Place(body.rectTransform, new Rect(left, TextTop, width, textHeight));
+            float bottom = TextTop + textHeight;
+            if (attachment != null)
+            {
+                bottom += Gap;
+                attachment.anchoredPosition = new Vector2(left, -bottom);
+                bottom += attachment.sizeDelta.y;
+            }
+
+            float columnWidth = (width - Gap) / 2;
+            for (int i = 0; i < replyCount; i += 2)
+            {
+                bottom += Gap;
+                float height = Mathf.Max(34, Measure(replies[i].Label, columnWidth - 14) + 6);
+                if (i + 1 < replyCount)
+                    height = Mathf.Max(height, Measure(replies[i + 1].Label, columnWidth - 14) + 6);
+
+                PlaceReply(replies[i], left, bottom, columnWidth, height);
+                if (i + 1 < replyCount)
+                    PlaceReply(replies[i + 1], left + columnWidth + Gap, bottom, columnWidth, height);
+                bottom += height;
+            }
+
+            float rowHeight = Mathf.Max(60, bottom + 10);
+            layout.preferredHeight = rowHeight;
+            surface.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, rowHeight);
+        }
+
+        private static void PlaceReply(ReplyButton reply, float x, float y, float width, float height)
+        {
+            DesktopUi.Place(reply.Bounds, new Rect(x, y, width, height));
+            reply.Label.rectTransform.sizeDelta = new Vector2(width - 14, height - 6);
+        }
+
+        internal static void TruncateLine(TextMeshProUGUI label) =>
+            label.overflowMode = label.font.HasCharacter('…', searchFallbacks: true)
+                ? TextOverflowModes.Ellipsis
+                : TextOverflowModes.Truncate;
+
+        internal static float Measure(TextMeshProUGUI label, float width) =>
+            Mathf.Ceil(label.GetPreferredValues(label.text, width, float.PositiveInfinity).y) + 3;
+    }
+
+    internal sealed class PuddlePortrait
+    {
+        private readonly RawImage image;
+        private readonly TextMeshProUGUI initial;
+
+        internal PuddlePortrait(DesktopUi ui, Transform parent, string name, Rect bounds, Action open = null)
+        {
+            RectTransform frame = DesktopUi.Box(parent, name, bounds.x, bounds.y, bounds.width, bounds.height);
+            if (open != null)
+                ui.Button(frame, Palette.People, open, out _);
+            else
+                ui.Frame(frame, Palette.People, inset: true);
+
+            var face = new Rect(2, 2, bounds.width - 4, bounds.height - 4);
+            image = ui.Picture(frame, "Portrait", face);
+            initial = ui.Label(frame, "Initial", "", face, bounds.height * 0.48f, Palette.Pine, true,
+                TextAlignmentOptions.Center);
+        }
+
+        internal void Set(string name, Texture2D portrait)
+        {
+            image.texture = portrait;
+            image.enabled = portrait != null;
+            initial.gameObject.SetActive(portrait == null);
+            if (portrait == null)
+                initial.text = name.Substring(0, 1);
+        }
+    }
+}

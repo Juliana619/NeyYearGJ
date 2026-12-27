@@ -37,7 +37,7 @@ namespace NewYearHustle
             titleFace = ui.Panel(titleBar, Palette.Pine, input: true);
             drawIcon?.Invoke(titleBar);
             float titleLeft = drawIcon == null ? 10 : 34;
-            titleLabel = ui.Label(titleBar, "Title", title, new Rect(titleLeft, 3, initialRect.width - 135, 24),
+            titleLabel = ui.DisplayLabel(titleBar, "Title", title, new Rect(titleLeft, 3, initialRect.width - 135, 24),
                 17, Palette.White, true);
             titleBar.gameObject.AddComponent<WindowTitleDrag>().Initialize(workspace, focus, BeginMove, MoveBy);
 
@@ -61,7 +61,7 @@ namespace NewYearHustle
 
             if (minimize != null)
             {
-                RectTransform button = AddControl(ui, "Minimize", -84, minimize);
+                RectTransform button = AddControl(ui, "Minimize", maximize == null ? -56 : -84, minimize);
                 ui.Panel(DesktopUi.Box(button, "Mark", 7, 14, 11, 2), Palette.Ink);
             }
         }

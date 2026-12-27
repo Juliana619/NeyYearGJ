@@ -39,6 +39,12 @@ namespace NewYearHustle
 
         public void OnDrag(PointerEventData eventData)
         {
+            if (Time.timeScale == 0)
+            {
+                moving = false;
+                return;
+            }
+
             if (!moving || !RectTransformUtility.ScreenPointToLocalPointInRectangle(
                 workspace, eventData.position, eventData.pressEventCamera, out Vector2 now))
                 return;

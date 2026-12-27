@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 
 namespace NewYearHustle
 {
@@ -12,10 +13,14 @@ namespace NewYearHustle
         private const int Height = 720;
         private const int WorkHeight = 622;
         private const int CellGap = 6;
+        private const int PickerColumns = 3;
+        private const int PickerTileWidth = 114;
+        private const int PickerTileHeight = 109;
         private const float TooltipDelay = 0.6f;
         private static readonly string[] GeneratorNames = { "Существа и растения", "Материалы", "Явления" };
 
         [SerializeField] private TMP_FontAsset font;
+        [SerializeField] private TMP_FontAsset displayFont;
         [SerializeField] private ItemSpriteOverride[] itemSprites;
 
         private readonly BoardCell[] cells = new BoardCell[Shift.SlotCount];
@@ -27,7 +32,16 @@ namespace NewYearHustle
         private ItemArt itemArt;
         private DesktopTaskbar taskbar;
         private PuddleChat chat;
+        private DesktopPictures pictures;
+        private PictureFolder pictureFolder;
+        private UnityEngine.UI.RawImage wallpaper;
         private NasanaOrders nasana;
+        private RoomView room;
+        private GameMenu menu;
+        private GameAudio audio;
+        private MusicPlayer player;
+        private bool escapeHeld;
+        private float revealResultsAt;
         private Shift shift = new Shift();
         private RectTransform root;
         private RectTransform workspace;
@@ -40,6 +54,14 @@ namespace NewYearHustle
         private DesktopWindow generatorHelp;
         private Item[][] generatorItems;
         private HelpTile[] helpTiles;
+        private TextMeshProUGUI helpCaption;
+        private Item[] shownItems = Array.Empty<Item>();
+        private Generator shownGenerator;
+        private bool pickingMerge;
+        private int mergeFrom;
+        private int mergeTo;
+        private Item mergeFirst;
+        private Item mergeSecond;
         private RectTransform tooltip;
         private TextMeshProUGUI tooltipLabel;
         private int hoveredSlot = -1;
@@ -63,6 +85,9 @@ namespace NewYearHustle
             internal RectTransform Bounds;
             internal UnityEngine.UI.Image Icon;
             internal TextMeshProUGUI Caption;
+            internal TextMeshProUGUI Info;
+            internal UnityEngine.UI.Button Button;
+            internal UnityEngine.UI.Image Background;
         }
 
         private void Awake()
@@ -70,20 +95,26 @@ namespace NewYearHustle
             if (font == null)
                 throw new InvalidOperationException("The desktop requires a Cyrillic TMP font asset.");
 
-            ui = new DesktopUi(font);
+            ui = new DesktopUi(font, displayFont);
             itemArt = new ItemArt(itemSprites);
+            pictures = new DesktopPictures();
             BuildCanvas();
             BuildShortcuts();
             BuildBoard();
             BuildOrders();
             BuildPuddle();
+            BuildPictureFolder();
             BuildGeneratorHelp();
             BuildFeedback();
             BuildGhost();
             BuildTooltip();
             taskbar = new DesktopTaskbar(root, ui, ClickTaskbarTab, window => ChangeWindow(window, WindowState.Open),
                 () => Apply(shift.TakeBreak));
+            room = new RoomView(root, ui, DoRoomAction, CloseRoom, PauseGame);
             BuildOverlay();
+            audio = new GameAudio(transform);
+            BuildMusicPlayer();
+            menu = new GameMenu(root, ui, audio, StartShift, LeaveShift, QuitGame);
             ResetWindows();
             Refresh();
         }
@@ -103,41 +134,51 @@ namespace NewYearHustle
             root.anchorMin = root.anchorMax = root.pivot = new Vector2(0.5f, 0.5f);
             root.anchoredPosition = Vector2.zero;
             ui.Panel(root, Palette.Wallpaper);
+            wallpaper = ui.Picture(root, "Wallpaper", new Rect(0, 0, Width, Height));
+            DesktopUi.SetPicture(wallpaper, pictures.Wallpaper);
             workspace = DesktopUi.Box(root, "DesktopArea", 0, 0, Width, WorkHeight);
             workspace.gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
         }
 
         private void BuildShortcuts()
         {
-            const int shortcutWidth = 94;
+            const int left = 826;
+            const int right = 14;
+            const int gap = 6;
             const int shortcutHeight = 76;
             const int iconSize = 36;
+            int shortcutWidth = Mathf.Min(94, (Width - left - right - gap * (windows.Length - 1)) / windows.Length);
             var desktop = DesktopUi.Box(workspace, "Shortcuts", 0, 0, Width, WorkHeight);
             for (int i = 0; i < windows.Length; i++)
             {
                 WindowId window = (WindowId)i;
                 string title = DesktopTaskbar.TitleFor(window);
-                var shortcut = DesktopUi.Box(desktop, $"{title}Shortcut", 846 + i * 102, 24, shortcutWidth, shortcutHeight);
+                var shortcut = DesktopUi.Box(desktop, $"{title}Shortcut", left + i * (shortcutWidth + gap),
+                    24, shortcutWidth, shortcutHeight);
                 var button = ui.Button(shortcut, Color.white, () => ChangeWindow(window, WindowState.Open),
-                    out _, bevel: false);
+                    out var hit, bevel: false);
+                hit.canvasRenderer.cullTransparentMesh = false;
                 var colors = button.colors;
-                colors.normalColor = colors.selectedColor = Palette.Wallpaper;
-                colors.highlightedColor = Palette.PineLight;
+                colors.normalColor = colors.selectedColor = new Color32(24, 55, 42, 16);
+                colors.highlightedColor = new Color32(45, 81, 65, 182);
                 colors.pressedColor = Palette.Pine;
                 button.colors = colors;
 
                 DesktopTaskbar.DrawProgramIcon(ui, shortcut, window, (shortcutWidth - iconSize) / 2, 8, iconSize);
-                ui.Label(shortcut, "Caption", title, new Rect(0, 49, shortcutWidth, 23), 16, Palette.White,
+                var caption = DesktopUi.Box(shortcut, "CaptionPlate", 1, 49, shortcutWidth - 2, 23);
+                ui.Panel(caption, new Color32(21, 48, 37, 187));
+                ui.Label(caption, "Caption", title, new Rect(0, 0, shortcutWidth - 2, 23), 15, Palette.White,
                     true, TextAlignmentOptions.Center);
                 shortcut.gameObject.AddComponent<DesktopShortcutDrag>().Initialize(desktop);
             }
         }
 
-        private RectTransform BuildWindow(WindowId window, Rect bounds)
+        private RectTransform BuildWindow(WindowId window, Rect bounds, bool allowMaximize = true)
         {
+            Action maximize = allowMaximize ? () => ToggleMaximized(window) : null;
             var desktopWindow = new DesktopWindow(workspace, ui, DesktopTaskbar.TitleFor(window), bounds,
                 () => FocusWindow(window), () => ChangeWindow(window, WindowState.Closed),
-                () => ChangeWindow(window, WindowState.Minimized), () => ToggleMaximized(window),
+                () => ChangeWindow(window, WindowState.Minimized), maximize,
                 title => DesktopTaskbar.DrawProgramIcon(ui, title, window, 8, 6));
             windows[(int)window] = desktopWindow;
             return desktopWindow.Content;
@@ -149,7 +190,8 @@ namespace NewYearHustle
             const int gridHeight = 436;
             const int gridWidth = 782;
             RectTransform board = BuildWindow(WindowId.Board, new Rect(0, 0, boardWidth, WorkHeight));
-            ui.Label(board, "SupplyCosts", $"Выдача предмета · 1 энергия и {Shift.DrawMinutes} мин",
+            ui.Label(board, "SupplyCosts",
+                $"Случайный предмет · {Shift.DrawMinutes} мин и 1 энергия",
                 new Rect(20, 38, 600, 22), 14, Palette.Muted);
             occupancy = ui.Label(board, "Occupancy", "", new Rect(610, 38, 188, 22), 14, Palette.Muted,
                 alignment: TextAlignmentOptions.MidlineRight);
@@ -162,7 +204,7 @@ namespace NewYearHustle
                 var button = DesktopUi.Box(board, kind.ToString(), x, 67, 214, 57);
                 supplyButtons[i] = ui.Button(button, supplyColors[i], () => DrawItem(kind), out _);
                 ui.Label(button, "Generator", GeneratorNames[i], new Rect(12, 4, 192, 20), 13, Palette.Muted);
-                supplyNames[i] = ui.Label(button, "NextItem", "", new Rect(12, 22, 192, 29), 19, Palette.Ink, true);
+                supplyNames[i] = ui.Label(button, "Availability", "", new Rect(12, 22, 192, 29), 19, Palette.Ink, true);
                 supplyNames[i].enableAutoSizing = true;
                 supplyNames[i].fontSizeMin = 14;
                 supplyNames[i].fontSizeMax = 19;
@@ -204,53 +246,85 @@ namespace NewYearHustle
             {
                 FocusWindow(WindowId.Orders);
                 Refresh();
-            }, SubmitSelectedItem, ReturnToShiftResults);
+            }, SubmitSelectedItem, ReturnToShiftResults, AdvanceDay, order => Apply(() => shift.RevealRecipe(order)));
         }
 
         private void BuildPuddle()
         {
-            RectTransform content = BuildWindow(WindowId.Puddle, new Rect(722, 112, 536, 470));
-            chat = new PuddleChat(content, ui, Refresh);
+            RectTransform content = BuildWindow(WindowId.Puddle, new Rect(454, 82, 804, 510));
+            chat = new PuddleChat(content, ui, () =>
+            {
+                FocusWindow(WindowId.Puddle);
+                Refresh();
+            }, pictures, PictureSaved);
             chat.Reset();
+        }
+
+        private void BuildPictureFolder()
+        {
+            RectTransform content = BuildWindow(WindowId.Pictures, new Rect(516, 115, 650, 432));
+            pictureFolder = new PictureFolder(content, ui, pictures, SetWallpaper, () => FocusWindow(WindowId.Pictures));
+        }
+
+        private void BuildMusicPlayer()
+        {
+            RectTransform content = BuildWindow(WindowId.Player, new Rect(898, 384, 340, 183), allowMaximize: false);
+            player = new MusicPlayer(content, ui, audio, () => FocusWindow(WindowId.Player));
+        }
+
+        private void PictureSaved(DesktopPicture picture)
+        {
+            pictureFolder.Refresh();
+            feedback.text = $"«{picture.Title}» теперь в папке «Картинки».";
+        }
+
+        private void SetWallpaper(DesktopPicture picture)
+        {
+            if (!pictures.SetWallpaper(picture))
+                return;
+
+            FocusWindow(WindowId.Pictures);
+            DesktopUi.SetPicture(wallpaper, pictures.Wallpaper);
+            pictureFolder.Refresh();
         }
 
         private void BuildGeneratorHelp()
         {
             const int helpWidth = 382;
-            const int columns = 3;
-            const int tileWidth = 114;
-            const int tileHeight = 105;
             int capacity = 0;
             generatorItems = new Item[Shift.GeneratorCount][];
             for (int i = 0; i < generatorItems.Length; i++)
             {
-                var unique = new List<Item>();
-                foreach (Item item in Shift.PossibleItems((Generator)i))
-                {
-                    if (!unique.Contains(item))
-                        unique.Add(item);
-                }
-
-                generatorItems[i] = unique.ToArray();
-                capacity = Math.Max(capacity, unique.Count);
+                generatorItems[i] = new List<Item>(Shift.PossibleItems((Generator)i)).ToArray();
+                capacity = Math.Max(capacity, generatorItems[i].Length);
             }
 
-            int rows = (capacity + columns - 1) / columns;
-            generatorHelp = new DesktopWindow(workspace, ui, "Генератор", new Rect(223, 180, helpWidth, 78 + rows * tileHeight),
-                FocusGeneratorHelp, CloseGeneratorHelp);
+            int rows = (capacity + PickerColumns - 1) / PickerColumns;
+            generatorHelp = new DesktopWindow(workspace, ui, "Генератор",
+                new Rect(223, 180, helpWidth, 78 + rows * PickerTileHeight), FocusGeneratorHelp, CloseGeneratorHelp);
             RectTransform content = generatorHelp.Content;
-            ui.Label(content, "Caption", "Возможные предметы", new Rect(12, 42, helpWidth - 24, 24), 16, Palette.Ink, true);
+            helpCaption = ui.Label(content, "Caption", "", new Rect(12, 42, helpWidth - 24, 24), 16, Palette.Ink, true);
             helpTiles = new HelpTile[capacity];
             for (int i = 0; i < helpTiles.Length; i++)
             {
-                var card = DesktopUi.Box(content, "PossibleItem", 0, 0, tileWidth, tileHeight);
-                var tile = DesktopUi.Box(card, "Tile", 24, 0, 66, 66);
+                int index = i;
+                var card = DesktopUi.Box(content, "PossibleItem", 0, 0, PickerTileWidth - 4, PickerTileHeight - 4);
+                var button = ui.Button(card, Palette.Paper, () => SelectPickerItem(index), out var background);
+                var tile = DesktopUi.Box(card, "Tile", 24, 1, 62, 62);
                 ui.Frame(tile, Palette.Empty, inset: true);
-                var icon = ui.Panel(DesktopUi.Box(tile, "Icon", 9, 9, 48, 48), Color.white);
-                var caption = ui.Label(card, "Name", "", new Rect(3, 67, 108, tileHeight - 67), 13, Palette.Ink, true,
+                var icon = ui.Panel(DesktopUi.Box(tile, "Icon", 9, 9, 44, 44), Color.white);
+                var caption = ui.Label(card, "Name", "", new Rect(3, 63, 104, 26), 13, Palette.Ink, true,
                     TextAlignmentOptions.Center);
                 caption.textWrappingMode = TextWrappingModes.Normal;
-                helpTiles[i] = new HelpTile { Bounds = card, Icon = icon, Caption = caption };
+                caption.enableAutoSizing = true;
+                caption.fontSizeMin = 10;
+                caption.fontSizeMax = 13;
+                var info = ui.Label(card, "Availability", "", new Rect(3, 89, 104, 15), 11, Palette.Muted,
+                    alignment: TextAlignmentOptions.Center);
+                helpTiles[i] = new HelpTile
+                {
+                    Bounds = card, Icon = icon, Caption = caption, Info = info, Button = button, Background = background
+                };
             }
 
             generatorHelp.SetState(WindowState.Closed);
@@ -258,27 +332,88 @@ namespace NewYearHustle
 
         private void OpenGeneratorHelp(Generator generator)
         {
-            const int columns = 3;
-            Item[] items = generatorItems[(int)generator];
-            generatorHelp.SetTitle(GeneratorNames[(int)generator]);
+            pickingMerge = false;
+            shownGenerator = generator;
+            shownItems = generatorItems[(int)generator];
+            OpenPicker(GeneratorNames[(int)generator], "Предметы выпадают случайно");
+        }
+
+        private void OpenMergeChoice(int from, int to, Item product, Item alternative)
+        {
+            pickingMerge = true;
+            mergeFrom = from;
+            mergeTo = to;
+            mergeFirst = shift.ItemAt(from);
+            mergeSecond = shift.ItemAt(to);
+            shownItems = new[] { product, alternative };
+            OpenPicker("Мерж", "Выбери результат");
+        }
+
+        private void OpenPicker(string title, string caption)
+        {
+            generatorHelp.SetTitle(title);
+            helpCaption.text = caption;
+            generatorHelp.SetState(WindowState.Open);
+            RenderPicker();
+            FocusGeneratorHelp();
+        }
+
+        private void RenderPicker()
+        {
             for (int i = 0; i < helpTiles.Length; i++)
             {
                 HelpTile tile = helpTiles[i];
-                tile.Bounds.gameObject.SetActive(i < items.Length);
-                if (i >= items.Length)
+                bool visible = i < shownItems.Length;
+                tile.Bounds.gameObject.SetActive(visible);
+                if (!visible)
                     continue;
 
-                int row = i / columns;
-                int rowCount = Math.Min(columns, items.Length - row * columns);
-                Vector2 size = tile.Bounds.sizeDelta;
-                float left = (generatorHelp.Content.sizeDelta.x - rowCount * size.x) / 2;
-                DesktopUi.Place(tile.Bounds, new Rect(left + i % columns * size.x, 70 + row * size.y, size.x, size.y));
-                itemArt.Render(tile.Icon, items[i]);
-                tile.Caption.text = Shift.Name(items[i]);
+                int row = i / PickerColumns;
+                int rowCount = Math.Min(PickerColumns, shownItems.Length - row * PickerColumns);
+                float left = (generatorHelp.Content.rect.width - rowCount * PickerTileWidth) / 2;
+                DesktopUi.Place(tile.Bounds, new Rect(left + i % PickerColumns * PickerTileWidth,
+                    70 + row * PickerTileHeight, PickerTileWidth - 4, PickerTileHeight - 4));
+                Item item = shownItems[i];
+                itemArt.Render(tile.Icon, item);
+                tile.Caption.text = Shift.Name(item);
+
+                tile.Button.enabled = pickingMerge;
+                tile.Background.raycastTarget = pickingMerge;
+                if (pickingMerge)
+                {
+                    tile.Background.color = Palette.Product;
+                    tile.Info.text = $"{Shift.MergeMinutes} мин";
+                    tile.Button.interactable = shift.Phase == ShiftPhase.Playing;
+                    continue;
+                }
+
+                bool available = shift.HasIngredient(shownGenerator, item);
+                tile.Background.color = available ? Palette.People : Palette.Empty;
+                if (available)
+                    tile.Info.text = "Открыт";
+                else
+                {
+                    IngredientUnlock unlock = Array.Find(Week.Unlocks, entry => entry.Item == item);
+                    tile.Info.text = shift.Day < unlock.Day ? $"С {unlock.Day} дек." : $"{unlock.Colleague} · Puddle";
+                }
+            }
+        }
+
+        private void SelectPickerItem(int index)
+        {
+            if (!pickingMerge || index >= shownItems.Length)
+                return;
+
+            Item item = shownItems[index];
+            CloseGeneratorHelp();
+
+            if (shift.ItemAt(mergeFrom) != mergeFirst || shift.ItemAt(mergeTo) != mergeSecond)
+            {
+                Apply(() => "Пара на доске изменилась. Выбери предметы снова.");
+                return;
             }
 
-            generatorHelp.SetState(WindowState.Open);
-            FocusGeneratorHelp();
+            CompleteMerge(mergeFrom, mergeTo, item);
         }
 
         private void FocusGeneratorHelp()
@@ -291,6 +426,8 @@ namespace NewYearHustle
         private void CloseGeneratorHelp()
         {
             generatorHelp.SetState(WindowState.Closed);
+            shownItems = Array.Empty<Item>();
+            pickingMerge = false;
             if (windows[(int)WindowId.Board].IsOpen)
                 FocusWindow(WindowId.Board);
         }
@@ -300,7 +437,82 @@ namespace NewYearHustle
             var panel = DesktopUi.Box(root, "Feedback", 0, WorkHeight, Width, 38);
             ui.Frame(panel, Palette.Empty, inset: true);
             feedback = ui.Label(panel, "Message", "Выбери генератор. Для мержа перетащи один предмет на другой.",
-                new Rect(12, 3, Width - 24, 32), 15, Palette.Ink);
+                new Rect(12, 3, Width - 337, 32), 15, Palette.Ink);
+            feedback.overflowMode = TextOverflowModes.Ellipsis;
+            var roomButton = DesktopUi.Box(panel, "LeaveComputer", Width - 313, 3, 184, 32);
+            ui.Button(roomButton, Palette.People, OpenRoom, out _);
+            ui.Label(roomButton, "Caption", "Встать из-за ПК", new Rect(5, 2, 174, 28), 15, Palette.Ink, true,
+                TextAlignmentOptions.Center);
+            var pauseButton = DesktopUi.Box(panel, "Pause", Width - 121, 3, 113, 32);
+            ui.Button(pauseButton, Palette.Empty, PauseGame, out _);
+            ui.Label(pauseButton, "Caption", "Пауза · Esc", new Rect(4, 2, 105, 28), 14, Palette.Ink, true,
+                TextAlignmentOptions.Center);
+        }
+
+        private void PauseGame()
+        {
+            if (!menu.IsPlaying)
+                return;
+
+            ClearTooltip();
+            taskbar.SetLauncher(false);
+            if (dragSource >= 0)
+            {
+                ClearHeldItem();
+                Refresh();
+            }
+
+            menu.ShowPause();
+        }
+
+        private void LeaveShift()
+        {
+            room.Close();
+            ClearHeldItem();
+            ClearTooltip();
+            revealResultsAt = 0;
+            reviewingOrders = false;
+            menu.ShowMain();
+        }
+
+        private void QuitGame()
+        {
+            audio.SaveSettings();
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+
+        private void OpenRoom()
+        {
+            if (!menu.IsPlaying || shift.Phase != ShiftPhase.Playing || room.IsOpen)
+                return;
+
+            ClearHeldItem();
+            ClearTooltip();
+            taskbar.SetLauncher(false);
+            EventSystem.current?.SetSelectedGameObject(null);
+            room.Open(shift);
+            Refresh();
+        }
+
+        private void CloseRoom()
+        {
+            room.Close();
+            Refresh();
+        }
+
+        private string DoRoomAction(RoomAction action)
+        {
+            return Apply(() =>
+            {
+                string result = shift.DoRoomAction(action);
+                if (shift.Phase != ShiftPhase.Playing)
+                    room.Close();
+                return result;
+            });
         }
 
         private void BuildGhost()
@@ -334,7 +546,7 @@ namespace NewYearHustle
 
             hoveredSlot = slot;
             hoveredItem = item;
-            tooltipAt = Time.unscaledTime + TooltipDelay;
+            tooltipAt = Time.time + TooltipDelay;
         }
 
         internal void ExitSlot(int slot)
@@ -351,7 +563,28 @@ namespace NewYearHustle
 
         private void Update()
         {
-            chat?.UpdateBusy(Time.realtimeSinceStartupAsDouble);
+            bool escapeDown = Keyboard.current?.escapeKey.isPressed == true;
+            if (escapeDown && !escapeHeld)
+            {
+                if (menu.IsPlaying)
+                    PauseGame();
+                else
+                    menu.Back();
+            }
+
+            escapeHeld = escapeDown;
+            if (!menu.IsPlaying)
+                return;
+
+            chat.UpdateBusy(Time.realtimeSinceStartupAsDouble);
+            room.Tick(Time.deltaTime);
+            nasana.TickFeedback();
+            if (revealResultsAt > 0 && Time.time >= revealResultsAt)
+            {
+                revealResultsAt = 0;
+                RenderOverlay();
+            }
+
             if (hoveredSlot < 0)
                 return;
             if (shift.ItemAt(hoveredSlot) != hoveredItem)
@@ -359,7 +592,7 @@ namespace NewYearHustle
                 ClearTooltip();
                 return;
             }
-            if (tooltip.gameObject.activeSelf || Time.unscaledTime < tooltipAt)
+            if (tooltip.gameObject.activeSelf || Time.time < tooltipAt)
                 return;
 
             tooltipLabel.text = Shift.Name(hoveredItem);
@@ -383,7 +616,7 @@ namespace NewYearHustle
             ui.Frame(dialog, Palette.Paper);
             var header = DesktopUi.Box(dialog, "TitleBar", 4, 4, 588, 34);
             ui.Panel(header, Palette.Pine);
-            ui.Label(header, "Date", "Смена 30 декабря", new Rect(12, 3, 564, 28), 15, Palette.White, true);
+            ui.Label(header, "Date", "25–31 декабря", new Rect(12, 3, 564, 28), 15, Palette.White, true);
             overlayTitle = ui.Label(dialog, "Title", "", new Rect(30, 59, 536, 70), 43, Palette.Ink, true);
             overlayMessage = ui.Label(dialog, "Message", "", new Rect(32, 136, 532, 87), 20, Palette.Muted);
             overlayMessage.textWrappingMode = TextWrappingModes.Normal;
@@ -399,14 +632,29 @@ namespace NewYearHustle
 
         private void StartShift()
         {
+            menu.BeginPlaying();
             shift = new Shift();
             shift.Begin();
+            room.Close();
+            revealResultsAt = 0;
             reviewingOrders = false;
             nasana.Reset();
             ClearHeldItem();
             chat.Reset();
             ResetWindows();
             RefreshWithChat("Открой Nasana с рабочего стола, чтобы увидеть заказы. Для мержа перетащи один предмет на другой.");
+        }
+
+        private void AdvanceDay()
+        {
+            if (!shift.CanAdvanceDay)
+                return;
+
+            if (generatorHelp.IsOpen)
+                CloseGeneratorHelp();
+            ClearHeldItem();
+            nasana.BeginDay();
+            Apply(shift.AdvanceDay);
         }
 
         private void ReviewCompletedOrders()
@@ -425,8 +673,18 @@ namespace NewYearHustle
         private void ResetWindows()
         {
             generatorHelp.Reset(WindowState.Closed);
+            shownItems = Array.Empty<Item>();
+            pickingMerge = false;
             for (int i = 0; i < windows.Length; i++)
-                windows[i].Reset((WindowId)i == WindowId.Board ? WindowState.Open : WindowState.Minimized);
+            {
+                WindowState startingState = (WindowId)i switch
+                {
+                    WindowId.Board => WindowState.Open,
+                    WindowId.Pictures or WindowId.Player => WindowState.Closed,
+                    _ => WindowState.Minimized
+                };
+                windows[i].Reset(startingState);
+            }
             taskbar.SetLauncher(false);
             FocusWindow(WindowId.Board);
         }
@@ -461,6 +719,8 @@ namespace NewYearHustle
             if (state == WindowState.Open)
             {
                 FocusWindow(window);
+                if (window == WindowId.Player)
+                    player.Refresh();
             }
             else
             {
@@ -501,7 +761,7 @@ namespace NewYearHustle
             for (int i = 0; i < windows.Length; i++)
                 windows[i].SetFocused((WindowId)i == focusedWindow);
 
-            if (focusedWindow == WindowId.Puddle && WindowIsOpen(WindowId.Puddle))
+            if (!room.IsOpen && focusedWindow == WindowId.Puddle && WindowIsOpen(WindowId.Puddle))
                 chat.MarkSeen();
             taskbar.RenderTabs(windows, focusedWindow, chat.Unread, chat.HasIncomingCall);
         }
@@ -521,7 +781,7 @@ namespace NewYearHustle
 
         internal void ClickSlot(int slot)
         {
-            if (shift.Phase != ShiftPhase.Playing || !WindowIsOpen(WindowId.Board))
+            if (!menu.IsPlaying || shift.Phase != ShiftPhase.Playing || !WindowIsOpen(WindowId.Board))
                 return;
 
             FocusWindow(WindowId.Board);
@@ -529,7 +789,7 @@ namespace NewYearHustle
             if (previous >= 0 && previous != slot)
             {
                 selected = -1;
-                Apply(() => shift.MoveOrMerge(previous, slot));
+                MoveOrMerge(previous, slot);
                 return;
             }
 
@@ -543,7 +803,7 @@ namespace NewYearHustle
         internal bool BeginDrag(int slot, Vector2 position)
         {
             Item item = shift.ItemAt(slot);
-            if (shift.Phase != ShiftPhase.Playing || item == Item.Empty || dragSource >= 0
+            if (!menu.IsPlaying || shift.Phase != ShiftPhase.Playing || item == Item.Empty || dragSource >= 0
                 || !WindowIsOpen(WindowId.Board))
                 return false;
 
@@ -578,7 +838,7 @@ namespace NewYearHustle
             if (HitsWindow(target, WindowId.Orders) && nasana.TryFindOrder(shift, position, out int order))
             {
                 FocusWindow(WindowId.Orders);
-                Apply(() => shift.Submit(from, order));
+                SubmitItem(from, order);
                 return;
             }
 
@@ -595,8 +855,7 @@ namespace NewYearHustle
                     if (i == from || !RectTransformUtility.RectangleContainsScreenPoint(cells[i].Bounds, position))
                         continue;
 
-                    int destination = i;
-                    Apply(() => shift.MoveOrMerge(from, destination));
+                    MoveOrMerge(from, i);
                     return;
                 }
             }
@@ -617,7 +876,48 @@ namespace NewYearHustle
             int slot = selected;
             selected = -1;
             FocusWindow(WindowId.Orders);
-            Apply(() => shift.Submit(slot, order));
+            SubmitItem(slot, order);
+        }
+
+        private void MoveOrMerge(int from, int to)
+        {
+            var (product, alternative) = Shift.MergeOptions(shift.ItemAt(from), shift.ItemAt(to));
+            if (alternative != Item.Empty)
+            {
+                Refresh();
+                OpenMergeChoice(from, to, product, alternative);
+                return;
+            }
+
+            CompleteMerge(from, to, Item.Empty);
+        }
+
+        private void CompleteMerge(int from, int to, Item choice)
+        {
+            BoardMove move = BoardMove.None;
+            Apply(() => shift.MoveOrMerge(from, to, out move, choice));
+            if (move == BoardMove.Merged || move == BoardMove.Rejected)
+                cells[to].PlayMergeFeedback(move == BoardMove.Merged);
+        }
+
+        private void SubmitItem(int slot, int order)
+        {
+            Apply(() =>
+            {
+                string result = shift.Submit(slot, order);
+                if (shift.StatusAt(order) == OrderStatus.Delivered)
+                {
+                    nasana.ShowDeliveryFeedback(order);
+                    if (shift.Phase == ShiftPhase.Won)
+                        revealResultsAt = Time.time + NasanaOrders.DeliveryFeedbackSeconds;
+                }
+                else
+                {
+                    nasana.ShakeOrder(order);
+                }
+
+                return result;
+            });
         }
 
         private void ClickTrash()
@@ -635,7 +935,7 @@ namespace NewYearHustle
             Apply(() => shift.Discard(slot));
         }
 
-        private void Apply(Func<string> action)
+        private string Apply(Func<string> action)
         {
             int previousOverdue = shift.Overdue;
             string result = action();
@@ -643,18 +943,12 @@ namespace NewYearHustle
                 result = "Вышел срок заказа. " + result;
 
             RefreshWithChat(result);
+            return feedback.text;
         }
 
         private void RefreshWithChat(string result)
         {
-            var (newMessage, newCall) = shift.Phase == ShiftPhase.Playing ? chat.Advance(shift.Minute) : (false, false);
-            if (newMessage)
-            {
-                feedback.text = result + " Новое сообщение в Puddle.";
-                ChangeWindow(WindowId.Puddle, WindowState.Open);
-                return;
-            }
-
+            bool newCall = shift.Phase == ShiftPhase.Playing && chat.Advance(shift);
             feedback.text = newCall ? result + " Звонок в Puddle." : result;
             Refresh();
         }
@@ -663,16 +957,18 @@ namespace NewYearHustle
         {
             RefreshWindows();
             taskbar.RenderTray(shift);
+            room.Refresh(shift);
             occupancy.text = $"Занято {shift.Occupied} / {Shift.SlotCount}";
             string mergeResource = shift.Mood > 0 ? "Настроение" : "Энергия";
             mergeCost.text = $"Мерж · {mergeResource} -{Shift.MergeCost} · {Shift.MergeMinutes} мин";
 
-            bool canDraw = shift.Phase == ShiftPhase.Playing && shift.Energy > 0 && shift.Occupied < Shift.SlotCount;
             for (int i = 0; i < supplyNames.Length; i++)
             {
-                supplyNames[i].text = Shift.Name(shift.NextItem((Generator)i));
-                supplyButtons[i].interactable = canDraw;
+                supplyNames[i].text = $"Доступно {shift.OpenIngredientCount((Generator)i)}";
+                supplyButtons[i].interactable = shift.CanDraw;
             }
+            if (generatorHelp.IsOpen)
+                RenderPicker();
 
             for (int i = 0; i < cells.Length; i++)
                 cells[i].Render(shift.ItemAt(i), selected == i, dragSource == i);
@@ -685,18 +981,15 @@ namespace NewYearHustle
 
         private void RenderOverlay()
         {
-            overlay.gameObject.SetActive(shift.Phase != ShiftPhase.Playing && !reviewingOrders);
+            bool shiftEnded = shift.Phase is ShiftPhase.Won or ShiftPhase.Lost;
+            overlay.gameObject.SetActive(shiftEnded && !reviewingOrders && revealResultsAt <= 0);
             overlayCompleted.gameObject.SetActive(shift.Delivered > 0);
             switch (shift.Phase)
             {
-                case ShiftPhase.Ready:
-                    overlayTitle.text = "Новогодняя суета";
-                    overlayMessage.text = "Собери и сдай все заказы, включая просроченные. Время идёт от действий. Третья просрочка завершает смену.";
-                    overlayButton.text = "Начать смену";
-                    break;
                 case ShiftPhase.Won:
-                    overlayTitle.text = "Смена закрыта";
-                    overlayMessage.text = $"Сдано {shift.Delivered} из {Shift.OrderCount}. Просрочек {shift.Overdue}. Премия сохранена.";
+                    overlayTitle.text = "Неделя закрыта";
+                    overlayMessage.text = $"Сдано {shift.Delivered} из {Shift.OrderCount} заказов. " +
+                        $"Смен в целевом темпе {shift.OnPaceDays} из {Week.DayCount}.";
                     overlayButton.text = "Начать заново";
                     break;
                 case ShiftPhase.Lost:
@@ -706,8 +999,17 @@ namespace NewYearHustle
                     break;
             }
         }
+        private void OnApplicationPause(bool paused)
+        {
+            if (paused)
+                audio?.SaveSettings();
+        }
+
         private void OnDestroy()
         {
+            menu?.ReleasePause();
+            audio?.SaveSettings();
+            room?.Dispose();
             itemArt?.Dispose();
         }
     }

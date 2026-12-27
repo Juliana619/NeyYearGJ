@@ -2,303 +2,433 @@ using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace NewYearHustle
 {
     internal sealed class PuddleChat
     {
         private const double BusySeconds = 60;
-        private static readonly (int Minute, string Author, string Subject, string Message, string[] Replies, bool Call)[] Agenda =
+        private static readonly string[] CallButtons = { "Принять", "Отклонить" };
+        private static readonly (int Day, int Minute, string Author, string Subject, string Message, string[] Replies,
+            bool Call, DesktopPicture Picture)[] Agenda =
         {
-            (9 * 60, "Лена", "Старт смены", "Привет! Витрину снимают сегодня. Напиши, что берёшь в работу первым.",
-                new[] { "Начну со снеговика.", "Сначала проверю сроки." }, false),
-            (9 * 60 + 35, "Саша", "Фото витрины", "Фотограф уже пришёл. У фонарика пламя должно быть хорошо видно сквозь стекло.",
-                new[] { "Отмечу в задаче.", "Покажу на пробном кадре." }, false),
-            (10 * 60 + 15, "Лена", "Звонок", "Ты на связи? Фотографу нужен ориентир, когда мы покажем свечу.",
-                new[] { "Свечу покажем к сроку.", "Пришлю время в чате." }, true),
+            (25, 9 * 60, "Лена", "Старт смены", "Привет! Витрину снимают сегодня. Напиши, что берёшь в работу первым.",
+                new[] { "Начну со снеговика.", "Сначала проверю сроки." }, false, null),
+            (26, 9 * 60 + 35, "Саша", "Фото витрины", "Фотограф уже пришёл. У фонарика пламя должно быть хорошо видно сквозь стекло.",
+                new[] { "Отмечу в задаче.", "Покажу на пробном кадре." }, false, DesktopPicture.ShopWindow),
+            (26, 10 * 60 + 15, "Лена", "Звонок", "Ты на связи? Фотографу нужен ориентир, когда мы покажем свечу.",
+                new[] { "Свечу покажем к сроку.", "Пришлю время в чате." }, true, null),
+            (26, 10 * 60 + 50, "Лена", "Снежный двор", "Наконец снег лёг. Сняла наш двор из окна, пока дорожку не расчистили.",
+                Array.Empty<string>(), false, DesktopPicture.SnowyYard),
         };
-
-        private enum Page
-        {
-            Conversation,
-            TaskPicker,
-            Help,
-            NoMood
-        }
 
         private sealed class Colleague
         {
             internal string Name { get; }
-            internal UnityEngine.UI.Image Face;
-            internal TextMeshProUGUI Status;
-            internal int HelpedOrder = -1;
-            internal Item LastHint;
+            internal string Role { get; }
+            internal string About { get; }
+            internal Texture2D Portrait { get; }
+            internal readonly List<PuddleMessage> Messages = new();
+            internal ContactRow Row;
+            internal ScrollRect Feed;
+            internal int Unread;
+            internal bool ScrollToLatest;
             internal bool GaveHelp;
             internal double BusyUntil;
 
-            internal Colleague(string name) => Name = name;
+            internal Colleague(string name, string role, string about, string portrait = null)
+            {
+                Name = name;
+                Role = role;
+                About = about;
+                Portrait = portrait == null ? null : Resources.Load<Texture2D>("Puddle/" + portrait);
+            }
+        }
+
+        private sealed class ContactRow
+        {
+            internal readonly RectTransform Bounds;
+            private readonly Image face;
+            private readonly Image badge;
+            private readonly TextMeshProUGUI badgeLabel;
+            private readonly TextMeshProUGUI preview;
+            private readonly TextMeshProUGUI time;
+            private readonly float previewWidth;
+
+            internal ContactRow(DesktopUi ui, ScrollRect contacts, Colleague contact, Action select, Action profile)
+            {
+                const float left = 51;
+                float width = contacts.viewport.rect.width - 8;
+                Bounds = DesktopUi.ListRow(contacts, contact.Name, 62);
+                ui.Button(Bounds, Palette.Paper, select, out face);
+                var portrait = new PuddlePortrait(ui, Bounds, "Avatar", new Rect(7, 10, 36, 36), profile);
+                portrait.Set(contact.Name, contact.Portrait);
+                PuddleMessage.TruncateLine(ui.Label(Bounds, "Name", contact.Name,
+                    new Rect(left, 6, width - left - 54, 22), 16, Palette.Ink, true));
+                time = ui.Label(Bounds, "Time", "", new Rect(width - 49, 7, 40, 20), 11, Palette.Muted,
+                    alignment: TextAlignmentOptions.Right);
+
+                previewWidth = width - left - 8;
+                preview = ui.Label(Bounds, "Preview", "", new Rect(left, 30, previewWidth, 21), 13, Palette.Muted);
+                PuddleMessage.TruncateLine(preview);
+                badge = ui.Panel(DesktopUi.Box(Bounds, "Badge", width - 32, 31, 24, 20), Palette.Pine);
+                badgeLabel = ui.Label(badge.transform, "Count", "", new Rect(0, 0, 24, 20),
+                    12, Palette.White, true, TextAlignmentOptions.Center);
+            }
+
+            internal void SetPreview(string text, string clock)
+            {
+                preview.text = text;
+                time.text = clock;
+            }
+
+            internal void Render(bool selected, int unread, bool ringing)
+            {
+                face.color = selected ? Palette.People : Palette.Paper;
+                bool showBadge = unread > 0 || ringing;
+                badge.gameObject.SetActive(showBadge);
+                badge.color = unread > 0 ? Palette.Pine : Palette.Gold;
+                badgeLabel.color = unread > 0 ? Palette.White : Palette.Ink;
+                badgeLabel.text = unread > 0 ? (unread > 99 ? "99+" : unread.ToString()) : "!";
+                preview.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal,
+                    showBadge ? previewWidth - 28 : previewWidth);
+            }
+        }
+
+        private sealed class Post
+        {
+            internal Colleague Contact;
+            internal PuddleMessage View;
+            internal bool Ringing;
+            internal bool Answered;
         }
 
         private sealed class HelpTask
         {
-            internal string Title;
-            internal Colleague Owner;
-            internal RectTransform Bounds;
+            internal readonly Colleague Owner;
+            internal readonly RectTransform Row;
             internal bool UseSecondIngredient;
+
+            internal HelpTask(Colleague owner, RectTransform row)
+            {
+                Owner = owner;
+                Row = row;
+            }
         }
 
+        private readonly DesktopUi ui;
         private readonly Action changed;
+        private readonly DesktopPictures pictures;
+        private readonly Action<DesktopPicture> pictureSaved;
         private readonly Dictionary<string, Colleague> colleagues = new();
+        private readonly Post[] posts = new Post[Agenda.Length];
+        private readonly bool[] ingredientNotices = new bool[Week.Unlocks.Length];
         private readonly HelpTask[] tasks = new HelpTask[Shift.OrderCount];
-        private readonly string[] answers = new string[Agenda.Length];
-        private readonly bool[] accepted = new bool[Agenda.Length];
-        private readonly RectTransform[] entries = new RectTransform[Agenda.Length];
-        private readonly UnityEngine.UI.Image[] entryFaces = new UnityEngine.UI.Image[Agenda.Length];
-        private readonly TextMeshProUGUI[] entryStatuses = new TextMeshProUGUI[Agenda.Length];
-        private readonly TextMeshProUGUI[] choiceLabels = new TextMeshProUGUI[2];
-        private readonly GameObject choices;
-        private readonly TextMeshProUGUI author;
-        private readonly TextMeshProUGUI context;
-        private readonly RectTransform messageBox;
-        private readonly TextMeshProUGUI message;
-        private readonly TextMeshProUGUI answer;
-        private readonly TextMeshProUGUI answerCaption;
-        private readonly TextMeshProUGUI choiceCaption;
-        private readonly UnityEngine.UI.ScrollRect picker;
-        private readonly UnityEngine.UI.Button helpButton;
-        private readonly TextMeshProUGUI helpCaption;
-        private readonly GameObject busyNotice;
-        private readonly GameObject emptyPicker;
+        private readonly PuddlePortrait dialogPortrait;
+        private readonly TextMeshProUGUI dialogName;
+        private readonly TextMeshProUGUI dialogStatus;
+        private readonly Button dialogHelp;
+        private readonly TextMeshProUGUI dialogActionCaption;
+        private readonly GameObject emptyDialog;
+        private readonly GameObject newestButton;
+        private readonly GameObject overlay;
+        private readonly GameObject profileCard;
+        private readonly GameObject taskCard;
+        private readonly PuddlePortrait profilePortrait;
+        private readonly TextMeshProUGUI profileName;
+        private readonly TextMeshProUGUI profileRole;
+        private readonly TextMeshProUGUI profileStatus;
+        private readonly TextMeshProUGUI profileAbout;
+        private readonly Button helpButton;
+        private readonly ScrollRect picker;
 
         private Shift shift;
-        private Colleague colleague;
-        private Page page;
-        private Page pageBeforePicker;
+        private Colleague selected;
+        private Colleague profile;
         private int arrived;
-        private int read;
-        private int selected = -1;
 
-        internal PuddleChat(RectTransform content, DesktopUi ui, Action changed)
+        internal PuddleChat(RectTransform content, DesktopUi ui, Action changed, DesktopPictures pictures,
+            Action<DesktopPicture> pictureSaved)
         {
+            this.ui = ui;
             this.changed = changed;
-            for (int i = 0; i < tasks.Length; i++)
-            {
-                OrderBrief brief = OrderBrief.For(Shift.OrderAt(i).Product);
-                tasks[i] = new HelpTask { Title = brief.Title, Owner = GetColleague(brief.Author) };
-            }
+            this.pictures = pictures;
+            this.pictureSaved = pictureSaved;
+
             foreach (var entry in Agenda)
                 GetColleague(entry.Author);
-
-            ui.Label(content, "InboxTitle", "Коллеги", new Rect(14, 43, 139, 25), 18, Palette.Ink, true);
-            var inbox = DesktopUi.Box(content, "Inbox", 12, 72, 152, 386);
-            var inboxList = BuildList(inbox, ui);
-            BuildContacts(inboxList, ui);
-
-            var conversation = DesktopUi.Box(content, "Conversation", 174, 45, 350, 413);
-            ui.Frame(conversation, Palette.Paper, inset: true);
-            author = ui.Label(conversation, "Author", "", new Rect(12, 10, 326, 28), 21, Palette.Ink, true);
-            context = ui.Label(conversation, "Context", "", new Rect(12, 39, 326, 23), 13, Palette.Muted);
-            context.overflowMode = TextOverflowModes.Ellipsis;
-            messageBox = DesktopUi.Box(conversation, "Message", 12, 72, 326, 95);
-            ui.Panel(messageBox, Palette.Phenomenon);
-            message = ui.Label(messageBox, "Text", "", new Rect(10, 10, 306, 74), 15,
-                Palette.Ink, alignment: TextAlignmentOptions.TopLeft);
-            message.textWrappingMode = TextWrappingModes.Normal;
-
-            answerCaption = ui.Label(conversation, "You", "Ты", new Rect(12, 189, 326, 22), 14, Palette.Ink, true);
-            answer = ui.Label(conversation, "Answer", "", new Rect(12, 216, 326, 74), 15,
-                Palette.Ink, alignment: TextAlignmentOptions.TopLeft);
-            answer.textWrappingMode = TextWrappingModes.Normal;
-
-            choices = DesktopUi.Box(conversation, "Choices", 12, 188, 326, 148).gameObject;
-            choiceCaption = ui.Label(choices.transform, "Caption", "Ответ", new Rect(0, 0, 326, 24), 14, Palette.Ink, true);
-            for (int i = 0; i < choiceLabels.Length; i++)
+            foreach (IngredientUnlock unlock in Week.Unlocks)
+                GetColleague(unlock.Colleague);
+            var briefs = new OrderBrief[tasks.Length];
+            for (int i = 0; i < briefs.Length; i++)
             {
-                int option = i;
-                var choice = DesktopUi.Box(choices.transform, "Reply", 0, 31 + i * 53, 326, 45);
-                ui.Button(choice, Palette.People, () => Choose(option), out _);
-                choiceLabels[i] = ui.Label(choice, "Caption", "", new Rect(10, 4, 306, 37), 15, Palette.Ink, true);
-                choiceLabels[i].textWrappingMode = TextWrappingModes.Normal;
+                briefs[i] = OrderBrief.For(Shift.OrderAt(i));
+                GetColleague(briefs[i].Author);
             }
 
-            var busyBox = DesktopUi.Box(conversation, "BusyNotice", 12, 178, 326, 46);
-            ui.Frame(busyBox, Palette.Material, inset: true);
-            ui.Label(busyBox, "Text", "Пока не могу помочь. Напиши через минуту.",
-                new Rect(10, 5, 306, 36), 14, Palette.Ink).textWrappingMode = TextWrappingModes.Normal;
-            busyNotice = busyBox.gameObject;
+            const float top = 44;
+            const float margin = 12;
+            const float sidebarWidth = 222;
+            const float dialogLeft = margin + sidebarWidth + 10;
+            float bodyHeight = content.rect.height - top - margin;
+            float dialogWidth = content.rect.width - dialogLeft - margin;
 
-            var pickerBounds = DesktopUi.Box(conversation, "TaskPicker", 12, 72, 326, 272);
-            picker = BuildList(pickerBounds, ui);
-            emptyPicker = ui.Label(picker.viewport, "Empty", "Незавершённых задач нет.",
-                new Rect(14, 12, 270, 28), 14, Palette.Muted).gameObject;
+            var sidebar = DesktopUi.Box(content, "Sidebar", margin, top, sidebarWidth, bodyHeight);
+            var sidebarHeader = DesktopUi.Box(sidebar, "Heading", 0, 0, sidebarWidth, 42);
+            ui.Frame(sidebarHeader, Palette.Desktop);
+            ui.Label(sidebarHeader, "Caption", "Личные сообщения", new Rect(11, 4, sidebarWidth - 22, 34),
+                17, Palette.Ink, true);
+            ScrollRect contacts = ui.ScrollList(DesktopUi.Box(sidebar, "Contacts", 0, 49, sidebarWidth, bodyHeight - 49));
+
+            var header = DesktopUi.Box(content, "ChatHeader", dialogLeft, top, dialogWidth, 54);
+            ui.Frame(header, Palette.PineLight);
+            dialogPortrait = new PuddlePortrait(ui, header, "Avatar", new Rect(8, 7, 40, 40),
+                () => OpenProfile(selected));
+            dialogName = ui.Label(header, "Name", "", new Rect(57, 5, dialogWidth - 315, 25), 19, Palette.White, true);
+            PuddleMessage.TruncateLine(dialogName);
+            dialogStatus = ui.Label(header, "Status", "", new Rect(57, 29, dialogWidth - 315, 18),
+                13, Palette.Empty);
+
+            var helpInDialog = DesktopUi.Box(header, "RequestHelp", dialogWidth - 163, 12, 153, 30);
+            dialogHelp = ui.Button(helpInDialog, Palette.People, UseDialogAction, out _);
+            dialogActionCaption = ui.Label(helpInDialog, "Caption", "", new Rect(4, 2, 145, 26), 14, Palette.Ink, true,
+                TextAlignmentOptions.Center);
+
+            var jump = DesktopUi.Box(header, "Newest", dialogWidth - 257, 12, 86, 30);
+            ui.Button(jump, Palette.Empty, JumpToLatest, out _);
+            ui.Label(jump, "Caption", "К новым", new Rect(2, 2, 82, 26), 14, Palette.Ink, true,
+                TextAlignmentOptions.Center);
+            newestButton = jump.gameObject;
+            newestButton.SetActive(false);
+
+            var conversations = DesktopUi.Box(content, "Conversations", dialogLeft, top + 61, dialogWidth, bodyHeight - 61);
+            foreach (Colleague contact in colleagues.Values)
+            {
+                contact.Row = new ContactRow(ui, contacts, contact, () =>
+                {
+                    SelectConversation(contact);
+                    changed();
+                }, () => OpenProfile(contact));
+
+                contact.Feed = ui.ScrollList(DesktopUi.Box(conversations, contact.Name, 0, 0,
+                    conversations.rect.width, conversations.rect.height));
+                contact.Feed.scrollSensitivity = 44;
+                contact.Feed.onValueChanged.AddListener(_ =>
+                {
+                    if (contact == selected)
+                        UpdateNewestButton();
+                });
+                contact.Feed.gameObject.SetActive(false);
+            }
+            emptyDialog = ui.Label(conversations, "Empty", "Сообщений пока нет",
+                new Rect(10, 0, dialogWidth - 34, conversations.rect.height), 16, Palette.Muted,
+                alignment: TextAlignmentOptions.Center).gameObject;
+
+            var shade = DesktopUi.Box(content, "ProfileOverlay", 4, 39, content.rect.width - 8, content.rect.height - 44);
+            ui.Panel(shade, Palette.Scrim, input: true);
+            overlay = shade.gameObject;
+
+            RectTransform card = BuildCard(shade, "Profile", "Профиль");
+            profileCard = card.gameObject;
+            profilePortrait = new PuddlePortrait(ui, card, "PortraitFrame", new Rect(14, 52, 94, 94));
+            profileName = ui.Label(card, "Name", "", new Rect(121, 51, 251, 29), 22, Palette.Ink, true);
+            profileRole = ui.Label(card, "Role", "", new Rect(121, 83, 251, 40), 15,
+                Palette.Ink, alignment: TextAlignmentOptions.TopLeft);
+            profileRole.textWrappingMode = TextWrappingModes.Normal;
+            profileStatus = ui.Label(card, "Status", "", new Rect(121, 124, 251, 21), 14, Palette.Muted);
+
+            ui.Label(card, "AboutHeading", "О себе", new Rect(14, 157, 358, 24), 16, Palette.Pine, true);
+            profileAbout = ui.Label(card, "About", "", new Rect(14, 185, 358, 65), 15,
+                Palette.Ink, alignment: TextAlignmentOptions.TopLeft);
+            profileAbout.textWrappingMode = TextWrappingModes.Normal;
+            var help = DesktopUi.Box(card, "RequestHelp", 14, 254, 192, 34);
+            helpButton = ui.Button(help, Palette.People, () => RequestHelp(profile), out _);
+            ui.Label(help, "Caption", "Помоги с задачей", new Rect(4, 2, 184, 30), 15, Palette.Ink, true,
+                TextAlignmentOptions.Center);
+
+            RectTransform task = BuildCard(shade, "TaskPicker", "Помощь с задачей");
+            taskCard = task.gameObject;
+            ui.Label(task, "Cost", $"Выбери задачу · настроение -{Shift.HintMoodCost}",
+                new Rect(14, 45, 358, 25), 14, Palette.Muted);
+            picker = ui.ScrollList(DesktopUi.Box(task, "Tasks", 14, 75, 358, 170));
             for (int i = 0; i < tasks.Length; i++)
             {
-                int order = i;
-                var row = AddRow(picker, "Task", 46);
-                ui.Button(row, Palette.Paper, () => GiveHint(order), out _);
-                var title = ui.Label(row, "Title", tasks[i].Title, new Rect(8, 3, 276, 40), 15, Palette.Ink, true);
-                title.textWrappingMode = TextWrappingModes.Normal;
-                tasks[i].Bounds = row;
+                int index = i;
+                OrderBrief brief = briefs[i];
+                RectTransform row = DesktopUi.ListRow(picker, "Task" + (i + 1), 46);
+                ui.Button(row, Palette.Paper, () => GiveHint(index), out _);
+                ui.Label(row, "Title", brief.Title, new Rect(7, 3, 308, 40), 15, Palette.Ink, true)
+                    .textWrappingMode = TextWrappingModes.Normal;
+                tasks[i] = new HelpTask(colleagues[brief.Author], row);
             }
 
-            var help = DesktopUi.Box(conversation, "Help", 12, 365, 326, 34);
-            helpButton = ui.Button(help, Palette.People, RequestHelp, out _);
-            helpCaption = ui.Label(help, "Caption", "Помоги с задачей", new Rect(8, 3, 310, 28), 15, Palette.Ink,
-                true, TextAlignmentOptions.Center);
+            var back = DesktopUi.Box(task, "Back", 14, 254, 126, 34);
+            ui.Button(back, Palette.Empty, () => SetTaskPicker(false), out _);
+            ui.Label(back, "Caption", "Назад", new Rect(3, 2, 120, 30), 15, Palette.Ink, true,
+                TextAlignmentOptions.Center);
+            overlay.SetActive(false);
+            taskCard.SetActive(false);
+        }
+
+        private RectTransform BuildCard(RectTransform parent, string name, string title)
+        {
+            const float width = 388;
+            const float height = 302;
+            RectTransform card = DesktopUi.Box(parent, name, (parent.rect.width - width) / 2,
+                (parent.rect.height - height) / 2, width, height);
+            ui.Frame(card, Palette.Desktop, input: true);
+            RectTransform bar = DesktopUi.Box(card, "TitleBar", 4, 4, 380, 32);
+            ui.Panel(bar, Palette.Pine);
+            ui.DisplayLabel(bar, "Title", title, new Rect(9, 3, 331, 26), 16, Palette.White, true);
+            RectTransform button = DesktopUi.Box(bar, "Close", 350, 4, 26, 24);
+            ui.Button(button, Palette.Empty, () =>
+            {
+                CloseProfile();
+                changed();
+            }, out _);
+            ui.Label(button, "Caption", "×", new Rect(1, 0, 24, 24), 16, Palette.Ink, true,
+                TextAlignmentOptions.Center);
+            return card;
         }
 
         private Colleague GetColleague(string name)
         {
-            if (!colleagues.TryGetValue(name, out var contact))
+            if (colleagues.TryGetValue(name, out Colleague existing))
+                return existing;
+
+            var (role, about) = Week.Profile(name);
+            Colleague contact = name switch
             {
-                contact = new Colleague(name);
-                colleagues.Add(name, contact);
-            }
+                "Лена" => new Colleague(name, "Менеджер проектов",
+                    "Веду заказы и слежу за сроками. Если клиент просит что-то странное, записываю дословно. Так потом легче свериться.", "Lena"),
+                "Саша" => new Colleague(name, "Менеджер по съёмкам и внешним заказам",
+                    "Организую съёмки и разбираюсь с реквизитом. Если не отвечаю, скорее всего, стою за камерой. Лучше пришли фото.", "Sasha"),
+                _ => new Colleague(name, role, about)
+            };
+            colleagues.Add(name, contact);
             return contact;
         }
 
-        private void BuildContacts(UnityEngine.UI.ScrollRect list, DesktopUi ui)
-        {
-            foreach (Colleague contact in colleagues.Values)
-            {
-                var row = AddRow(list, "Contact", 47);
-                ui.Button(row, Palette.Paper, () => SelectContact(contact), out contact.Face);
-                ui.Label(row, "Name", contact.Name, new Rect(8, 4, 112, 22), 16, Palette.Ink, true);
-                contact.Status = ui.Label(row, "Status", "", new Rect(8, 25, 112, 18), 12, Palette.Muted);
-            }
-
-            var title = AddRow(list, "MessagesHeading", 24);
-            ui.Label(title, "Caption", "Сообщения", new Rect(3, 3, 118, 18), 13, Palette.Muted, true);
-            for (int i = 0; i < entries.Length; i++)
-            {
-                int index = i;
-                var row = AddRow(list, "Conversation", 53);
-                ui.Button(row, Palette.Paper, () => SelectMessage(index), out entryFaces[i]);
-                ui.Label(row, "Author", Agenda[i].Author, new Rect(8, 4, 112, 23), 16, Palette.Ink, true);
-                entryStatuses[i] = ui.Label(row, "Status", "", new Rect(8, 27, 112, 19), 12, Palette.Muted);
-                entries[i] = row;
-            }
-        }
-
-        private static UnityEngine.UI.ScrollRect BuildList(RectTransform bounds, DesktopUi ui)
-        {
-            ui.Frame(bounds, Palette.Empty, inset: true);
-            float width = bounds.rect.width;
-            float height = bounds.rect.height;
-            var viewport = DesktopUi.Box(bounds, "Viewport", 2, 2, width - 18, height - 4);
-            ui.Panel(viewport, Palette.Empty, input: true);
-            viewport.gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
-
-            var content = DesktopUi.Box(viewport, "Content", 0, 0, 0, 0);
-            content.anchorMin = new Vector2(0, 1);
-            content.anchorMax = Vector2.one;
-            content.pivot = new Vector2(0.5f, 1);
-            content.anchoredPosition = Vector2.zero;
-            content.sizeDelta = Vector2.zero;
-            var layout = content.gameObject.AddComponent<UnityEngine.UI.VerticalLayoutGroup>();
-            layout.padding = new RectOffset(4, 4, 4, 4);
-            layout.spacing = 5;
-            layout.childControlWidth = true;
-            layout.childControlHeight = true;
-            layout.childForceExpandWidth = true;
-            layout.childForceExpandHeight = false;
-            content.gameObject.AddComponent<UnityEngine.UI.ContentSizeFitter>().verticalFit =
-                UnityEngine.UI.ContentSizeFitter.FitMode.PreferredSize;
-
-            var track = DesktopUi.Box(bounds, "Scrollbar", width - 16, 2, 14, height - 4);
-            ui.Frame(track, Palette.Line, input: true, inset: true);
-            var sliding = DesktopUi.Box(track, "SlidingArea", 2, 2, 10, height - 8);
-            var thumb = DesktopUi.Box(sliding, "Thumb", 0, 0, 0, 0);
-            var face = ui.Frame(thumb, Palette.People, input: true);
-            var scrollbar = track.gameObject.AddComponent<UnityEngine.UI.Scrollbar>();
-            scrollbar.direction = UnityEngine.UI.Scrollbar.Direction.BottomToTop;
-            scrollbar.handleRect = thumb;
-            scrollbar.targetGraphic = face;
-            scrollbar.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.None };
-
-            var scroll = bounds.gameObject.AddComponent<UnityEngine.UI.ScrollRect>();
-            scroll.viewport = viewport;
-            scroll.content = content;
-            scroll.horizontal = false;
-            scroll.movementType = UnityEngine.UI.ScrollRect.MovementType.Clamped;
-            scroll.inertia = false;
-            scroll.scrollSensitivity = 30;
-            scroll.verticalScrollbar = scrollbar;
-            return scroll;
-        }
-
-        private static RectTransform AddRow(UnityEngine.UI.ScrollRect list, string name, float height)
-        {
-            var row = DesktopUi.Box(list.content, name, 0, 0, 0, height);
-            row.gameObject.AddComponent<UnityEngine.UI.LayoutElement>().preferredHeight = height;
-            return row;
-        }
-
-        internal int Unread => arrived - read;
-
-        internal bool HasIncomingCall
+        internal int Unread
         {
             get
             {
-                for (int i = 0; i < arrived; i++)
-                {
-                    if (IsIncomingCall(i))
-                        return true;
-                }
-
-                return false;
+                int count = 0;
+                foreach (Colleague contact in colleagues.Values)
+                    count += contact.Unread;
+                return count;
             }
+        }
+
+        internal bool HasIncomingCall => HasCall();
+
+        private bool HasCall(Colleague contact = null)
+        {
+            for (int i = 0; i < arrived; i++)
+            {
+                if (posts[i].Ringing && (contact == null || posts[i].Contact == contact))
+                    return true;
+            }
+
+            return false;
         }
 
         internal void Reset()
         {
-            Array.Clear(answers, 0, answers.Length);
-            Array.Clear(accepted, 0, accepted.Length);
+            Array.Clear(posts, 0, posts.Length);
+            Array.Clear(ingredientNotices, 0, ingredientNotices.Length);
+            arrived = 0;
+            shift = null;
+            selected = null;
             foreach (Colleague contact in colleagues.Values)
             {
-                contact.HelpedOrder = -1;
-                contact.LastHint = Item.Empty;
+                contact.Feed.gameObject.SetActive(false);
+                contact.Feed.StopMovement();
+                contact.Feed.content.anchoredPosition = Vector2.zero;
+                foreach (Transform child in contact.Feed.content)
+                {
+                    child.gameObject.SetActive(false);
+                    UnityEngine.Object.Destroy(child.gameObject);
+                }
+                contact.Messages.Clear();
+                contact.Unread = 0;
+                contact.ScrollToLatest = true;
                 contact.GaveHelp = false;
                 contact.BusyUntil = 0;
+                contact.Row.SetPreview("Нет сообщений", "");
+                contact.Row.Bounds.SetAsLastSibling();
             }
+
             foreach (HelpTask task in tasks)
                 task.UseSecondIngredient = false;
 
-            arrived = 0;
-            read = 0;
-            selected = -1;
-            colleague = null;
-            page = Page.Conversation;
-            Render();
+            SelectConversation(colleagues[Agenda[0].Author]);
         }
 
-        internal (bool NewMessage, bool NewCall) Advance(int minute)
+        internal bool Advance(Shift currentShift)
         {
-            int newestMessage = -1;
+            shift = currentShift;
             bool newCall = false;
-            while (arrived < Agenda.Length && minute >= Agenda[arrived].Minute)
+            bool newMessages = false;
+            while (arrived < Agenda.Length)
             {
-                if (Agenda[arrived].Call)
-                    newCall = true;
-                else
-                    newestMessage = arrived;
+                var entry = Agenda[arrived];
+                if (entry.Day > shift.Day || (entry.Day == shift.Day && entry.Minute > shift.Minute))
+                    break;
 
-                arrived++;
+                int index = arrived++;
+                newMessages = true;
+                Colleague contact = colleagues[entry.Author];
+                newCall |= entry.Call;
+
+                string text = entry.Call ? $"{contact.Name} звонит." : entry.Message;
+                PuddleMessage message = AddMessage(contact, contact.Name, entry.Minute, text, entry.Subject);
+                posts[index] = new Post { Contact = contact, View = message, Ringing = entry.Call };
+                contact.Unread++;
+                message.SetReplies(entry.Call ? CallButtons : entry.Replies, option => Choose(index, option));
+                if (entry.Picture != null)
+                    message.SetAttachment(entry.Picture, pictures.IsSaved(entry.Picture), () => SavePicture(entry.Picture));
             }
 
-            if (newestMessage >= 0)
-                SelectMessage(newestMessage);
-            else if (newCall)
-                Render();
-            return (newestMessage >= 0, newCall);
+            for (int i = 0; i < Week.Unlocks.Length; i++)
+            {
+                IngredientUnlock unlock = Week.Unlocks[i];
+                if (ingredientNotices[i] || unlock.Day > shift.Day)
+                    continue;
+
+                Colleague contact = colleagues[unlock.Colleague];
+                AddMessage(contact, contact.Name, shift.Minute,
+                    $"В запасах есть «{Shift.Name(unlock.Item)}». Нажми «Открыть предмет», и он появится в генераторе.");
+                contact.Unread++;
+                ingredientNotices[i] = true;
+                newMessages = true;
+            }
+
+            if (newMessages)
+            {
+                RefreshContactList();
+                RefreshFeed();
+            }
+            return newCall;
         }
 
-        internal void MarkSeen() => read = arrived;
+        internal void MarkSeen()
+        {
+            if (!overlay.activeSelf && selected.Unread > 0)
+            {
+                selected.Unread = 0;
+                selected.Row.Render(true, 0, HasCall(selected));
+            }
+
+            RefreshFeed();
+        }
 
         internal void RefreshOrders(Shift currentShift)
         {
             shift = currentShift;
-            RenderHelpControls();
+            RefreshHeader();
+            RefreshProfile();
         }
 
         internal void UpdateBusy(double now)
@@ -314,219 +444,303 @@ namespace NewYearHustle
             }
 
             if (expired)
-                Render();
+            {
+                RefreshHeader();
+                RefreshProfile();
+            }
         }
 
-        private bool IsIncomingCall(int index) => Agenda[index].Call && !accepted[index] && answers[index] == null;
-
-        private void SelectContact(Colleague contact)
+        private void SavePicture(DesktopPicture picture)
         {
-            colleague = contact;
-            selected = -1;
-            page = contact.HelpedOrder >= 0 ? Page.Help : Page.Conversation;
-            Render();
-        }
-
-        private void SelectMessage(int index)
-        {
-            selected = index;
-            colleague = colleagues[Agenda[index].Author];
-            page = Page.Conversation;
-            Render();
-        }
-
-        private void Choose(int option)
-        {
-            if (page != Page.Conversation || selected < 0 || selected >= arrived || answers[selected] != null)
+            if (!pictures.Save(picture))
                 return;
-            if (IsIncomingCall(selected))
+
+            for (int i = 0; i < arrived; i++)
             {
-                if (option == 0)
-                    accepted[selected] = true;
-                else
-                    answers[selected] = "Звонок отклонён.";
-            }
-            else
-            {
-                answers[selected] = Agenda[selected].Replies[option];
+                if (Agenda[i].Picture == picture)
+                    posts[i].View.SetSaved(true);
             }
 
-            Render();
+            pictureSaved(picture);
             changed();
         }
 
-        private bool CanHelpWithTask(int index) =>
-            colleague != null && tasks[index].Owner == colleague && shift != null && shift.CanDeliver(index);
-
-        private bool HasUnfinishedTasks()
+        private void Choose(int index, int option)
         {
-            for (int i = 0; i < tasks.Length; i++)
-            {
-                if (CanHelpWithTask(i))
-                    return true;
-            }
-            return false;
-        }
+            Post post = posts[index];
+            if (post.Answered || post.Contact != selected)
+                return;
 
-        private void RequestHelp()
-        {
-            if (page == Page.TaskPicker)
+            var entry = Agenda[index];
+            if (post.Ringing)
             {
-                page = pageBeforePicker;
-                Render();
+                post.Ringing = false;
+                if (option == 0)
+                {
+                    selected.ScrollToLatest |= AtLatestMessage(selected.Feed);
+                    post.View.SetText(entry.Message);
+                    post.View.SetReplies(entry.Replies, response => Choose(index, response));
+                    if (selected.Messages[selected.Messages.Count - 1] == post.View)
+                        selected.Row.SetPreview(entry.Message, Shift.Clock(entry.Minute));
+                    RefreshContactList();
+                    RefreshFeed();
+                    changed();
+                    return;
+                }
+
+                Reply(post, "Звонок отклонён.");
                 return;
             }
 
-            if (colleague == null || !HasUnfinishedTasks())
+            if (option >= 0 && option < entry.Replies.Length)
+                Reply(post, entry.Replies[option]);
+        }
+
+        private void Reply(Post post, string text)
+        {
+            post.Answered = true;
+            post.View.SetReplies(Array.Empty<string>(), null);
+            AddOwnMessage(post.Contact, text);
+            post.Contact.ScrollToLatest = true;
+            RefreshContactList();
+            RefreshFeed();
+            changed();
+        }
+
+        private PuddleMessage AddMessage(Colleague contact, string author, int minute, string text,
+            string subject = null, bool outgoing = false)
+        {
+            contact.ScrollToLatest |= AtLatestMessage(contact.Feed);
+            string clock = Shift.Clock(minute);
+            string context = subject == null ? clock : $"{clock} · {subject}";
+            var message = new PuddleMessage(ui, contact.Feed, author, context, text, contact.Portrait,
+                author == contact.Name ? () => OpenProfile(contact) : null, outgoing);
+            contact.Messages.Add(message);
+            contact.Row.SetPreview(outgoing ? $"Ты · {text}" : text, clock);
+            contact.Row.Bounds.SetAsFirstSibling();
+            return message;
+        }
+
+        private void AddOwnMessage(Colleague contact, string text) =>
+            AddMessage(contact, "Ты", shift.Minute, text, outgoing: true);
+
+        private void SelectConversation(Colleague contact)
+        {
+            CloseProfile();
+            if (selected != contact)
+            {
+                selected?.Feed.gameObject.SetActive(false);
+                selected = contact;
+                selected.Feed.gameObject.SetActive(true);
+                dialogPortrait.Set(contact.Name, contact.Portrait);
+                dialogName.text = contact.Name;
+            }
+
+            RefreshContactList();
+            RefreshHeader();
+            RefreshFeed();
+        }
+
+        private void RefreshContactList()
+        {
+            foreach (Colleague contact in colleagues.Values)
+                contact.Row.Render(contact == selected, contact.Unread, HasCall(contact));
+        }
+
+        private void RefreshHeader()
+        {
+            bool busy = selected.BusyUntil > 0;
+            dialogStatus.text = busy ? "Занят" : "На связи";
+            dialogStatus.color = busy ? Palette.Gold : Palette.Empty;
+            bool canUnlock = (shift?.AvailableUnlockFor(selected.Name) ?? -1) >= 0;
+            dialogActionCaption.text = canUnlock ? "Открыть предмет" : "Помоги с задачей";
+            dialogHelp.interactable = canUnlock || HasHelpTask(selected);
+        }
+
+        private void UseDialogAction()
+        {
+            int index = shift?.AvailableUnlockFor(selected.Name) ?? -1;
+            if (index < 0)
+            {
+                RequestHelp(selected);
+                return;
+            }
+
+            if (!shift.UnlockIngredient(index))
+                return;
+
+            string item = Shift.Name(Week.Unlocks[index].Item);
+            AddOwnMessage(selected, $"Добавь «{item}» в генератор.");
+            AddMessage(selected, selected.Name, shift.Minute, $"Готово. «{item}» теперь есть в генераторе.");
+            ReturnToConversation(selected);
+        }
+
+        private static float FeedBottom(ScrollRect feed) => Mathf.Max(0, feed.content.rect.height - feed.viewport.rect.height);
+
+        private static bool AtLatestMessage(ScrollRect feed) => FeedBottom(feed) - feed.content.anchoredPosition.y <= 20;
+
+        private void UpdateNewestButton() => newestButton.SetActive(!AtLatestMessage(selected.Feed));
+
+        private void JumpToLatest()
+        {
+            selected.ScrollToLatest = true;
+            RefreshFeed();
+            changed();
+        }
+
+        private void RefreshFeed()
+        {
+            ScrollRect feed = selected.Feed;
+            if (!feed.isActiveAndEnabled)
+                return;
+
+            foreach (PuddleMessage message in selected.Messages)
+                message.LayoutIfPending();
+            LayoutRebuilder.ForceRebuildLayoutImmediate(feed.content);
+            if (selected.ScrollToLatest)
+            {
+                feed.StopMovement();
+                feed.content.anchoredPosition = new Vector2(0, FeedBottom(feed));
+                selected.ScrollToLatest = false;
+            }
+
+            emptyDialog.SetActive(selected.Messages.Count == 0);
+            UpdateNewestButton();
+        }
+
+        private void OpenProfile(Colleague contact)
+        {
+            ShowProfile(contact);
+            SetTaskPicker(false);
+            changed();
+        }
+
+        private void ShowProfile(Colleague contact)
+        {
+            profile = contact;
+            profilePortrait.Set(contact.Name, contact.Portrait);
+            profileName.text = contact.Name;
+            profileRole.text = contact.Role;
+            profileAbout.text = contact.About;
+            overlay.SetActive(true);
+        }
+
+        private void CloseProfile()
+        {
+            overlay.SetActive(false);
+            profile = null;
+        }
+
+        private void SetTaskPicker(bool show)
+        {
+            profileCard.SetActive(!show);
+            taskCard.SetActive(show);
+            RefreshProfile();
+            if (show)
+                picker.content.anchoredPosition = Vector2.zero;
+        }
+
+        private bool CanHelpWithTask(Colleague contact, int index) =>
+            contact != null && tasks[index].Owner == contact && shift != null && shift.CanDeliver(index);
+
+        private bool HasHelpTask(Colleague contact)
+        {
+            for (int i = 0; i < tasks.Length; i++)
+            {
+                if (CanHelpWithTask(contact, i))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private void RefreshProfile()
+        {
+            if (profile == null)
+                return;
+
+            bool busy = profile.BusyUntil > 0;
+            profileStatus.text = busy ? "Занят" : "На связи";
+            profileStatus.color = busy ? Palette.Warning : Palette.Muted;
+            bool hasTasks = false;
+            for (int i = 0; i < tasks.Length; i++)
+            {
+                bool valid = CanHelpWithTask(profile, i);
+                hasTasks |= valid;
+                tasks[i].Row.gameObject.SetActive(valid);
+            }
+
+            helpButton.gameObject.SetActive(shift?.Phase == ShiftPhase.Playing);
+            helpButton.interactable = hasTasks;
+        }
+
+        private void RequestHelp(Colleague contact)
+        {
+            if (!HasHelpTask(contact))
                 return;
 
             double now = Time.realtimeSinceStartupAsDouble;
             UpdateBusy(now);
-            if (colleague.BusyUntil > 0 || colleague.GaveHelp)
+            if (contact.BusyUntil > 0 || contact.GaveHelp)
             {
-                if (colleague.GaveHelp)
+                if (contact.GaveHelp)
                 {
-                    colleague.GaveHelp = false;
-                    colleague.BusyUntil = now + BusySeconds;
+                    contact.GaveHelp = false;
+                    contact.BusyUntil = now + BusySeconds;
                 }
 
-                page = Page.Help;
-                Render();
-                return;
+                AddOwnMessage(contact, "Помоги с задачей.");
+                AddMessage(contact, contact.Name, shift.Minute, "Пока не могу помочь. Напиши через минуту.");
+                ReturnToConversation(contact);
             }
-
-            if (!shift.CanRequestHint)
+            else if (!shift.CanRequestHint)
             {
-                ShowNoMood();
-                return;
+                ShowNoMood(contact);
             }
-
-            pageBeforePicker = page;
-            page = Page.TaskPicker;
-            Render();
-            picker.content.anchoredPosition = Vector2.zero;
+            else
+            {
+                ShowProfile(contact);
+                SetTaskPicker(true);
+                changed();
+            }
         }
 
         private void GiveHint(int order)
         {
-            if (page != Page.TaskPicker || !CanHelpWithTask(order))
+            if (!taskCard.activeSelf || !CanHelpWithTask(profile, order))
                 return;
 
             HelpTask task = tasks[order];
+            OrderBrief brief = OrderBrief.For(Shift.OrderAt(order));
             Item item = Shift.HintIngredientFor(Shift.OrderAt(order).Product, task.UseSecondIngredient);
             if (item == Item.Empty)
                 return;
 
+            Colleague contact = task.Owner;
             if (!shift.TrySpendMoodOnHint())
             {
-                ShowNoMood();
+                ShowNoMood(contact);
                 return;
             }
 
             task.UseSecondIngredient = !task.UseSecondIngredient;
-            colleague.HelpedOrder = order;
-            colleague.LastHint = item;
-            colleague.GaveHelp = true;
-            page = Page.Help;
-            Render();
+            contact.GaveHelp = true;
+            AddOwnMessage(contact, $"Помоги с задачей «{brief.Title}».");
+            AddMessage(contact, contact.Name, shift.Minute, $"Попробуй «{Shift.Name(item)}».");
+            ReturnToConversation(contact);
+        }
+
+        private void ShowNoMood(Colleague contact)
+        {
+            AddMessage(contact, "Puddle", shift.Minute, "Для подсказки нужно настроение. Возьми перерыв.");
+            ReturnToConversation(contact);
+        }
+
+        private void ReturnToConversation(Colleague contact)
+        {
+            contact.ScrollToLatest = true;
+            SelectConversation(contact);
             changed();
-        }
-
-        private void ShowNoMood()
-        {
-            page = Page.NoMood;
-            Render();
-        }
-
-        private void Render()
-        {
-            foreach (Colleague contact in colleagues.Values)
-            {
-                bool busy = contact.BusyUntil > 0;
-                contact.Face.color = busy ? Palette.Material : contact == colleague ? Palette.People : Palette.Paper;
-                contact.Status.text = busy ? "Занят" : "На связи";
-            }
-
-            for (int i = 0; i < entries.Length; i++)
-            {
-                entries[i].gameObject.SetActive(i < arrived);
-                if (i >= arrived)
-                    continue;
-
-                entryFaces[i].color = IsIncomingCall(i) ? Palette.Material
-                    : i == selected && page == Page.Conversation ? Palette.People : Palette.Paper;
-                entryStatuses[i].text = answers[i] != null ? "Есть ответ" : Agenda[i].Subject;
-            }
-
-            author.text = colleague?.Name ?? "Коллеги";
-            bool hasMessage = page == Page.Conversation && selected >= 0 && selected < arrived;
-            bool answered = hasMessage && answers[selected] != null;
-            messageBox.gameObject.SetActive(page != Page.TaskPicker);
-            choices.SetActive(hasMessage && !answered);
-            answerCaption.gameObject.SetActive(answered);
-            answer.gameObject.SetActive(answered);
-            answer.text = answered ? answers[selected] : "";
-            busyNotice.SetActive(page == Page.Help && colleague.BusyUntil > 0);
-
-            if (page == Page.TaskPicker)
-            {
-                context.text = $"Выбери задачу · настроение -{Shift.HintMoodCost}";
-            }
-            else if (page == Page.NoMood)
-            {
-                context.text = "Помощь с задачей";
-                message.text = "Для подсказки нужно настроение. Возьми перерыв.";
-            }
-            else if (page == Page.Help)
-            {
-                context.text = tasks[colleague.HelpedOrder].Title;
-                message.text = $"Попробуй «{Shift.Name(colleague.LastHint)}».";
-            }
-            else if (hasMessage)
-            {
-                RenderMessage(answered);
-            }
-            else
-            {
-                context.text = "";
-                message.text = colleague == null ? "Здесь появятся сообщения коллег." : "Можно попросить подсказку к задаче.";
-            }
-
-            RenderHelpControls();
-        }
-
-        private void RenderMessage(bool answered)
-        {
-            var entry = Agenda[selected];
-            context.text = $"{Shift.Clock(entry.Minute)} · {entry.Subject}";
-            bool calling = IsIncomingCall(selected);
-            message.text = calling ? $"{entry.Author} звонит." : entry.Message;
-            if (answered)
-                return;
-
-            choiceCaption.text = calling ? "Входящий звонок" : "Ответ";
-            choiceLabels[0].text = calling ? "Принять" : entry.Replies[0];
-            choiceLabels[1].text = calling ? "Отклонить" : entry.Replies[1];
-        }
-
-        private void RenderHelpControls()
-        {
-            bool chooseTask = page == Page.TaskPicker;
-            picker.gameObject.SetActive(chooseTask);
-            helpButton.gameObject.SetActive(colleague != null && shift?.Phase == ShiftPhase.Playing);
-            helpButton.interactable = chooseTask || HasUnfinishedTasks();
-            helpCaption.text = chooseTask ? "Назад" : "Помоги с задачей";
-            if (!chooseTask)
-                return;
-
-            bool hasTasks = false;
-            for (int i = 0; i < tasks.Length; i++)
-            {
-                bool visible = CanHelpWithTask(i);
-                tasks[i].Bounds.gameObject.SetActive(visible);
-                hasTasks |= visible;
-            }
-            emptyPicker.SetActive(!hasTasks);
         }
     }
 }

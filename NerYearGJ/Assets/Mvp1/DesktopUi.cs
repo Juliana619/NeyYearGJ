@@ -31,9 +31,10 @@ namespace NewYearHustle
         internal static Color ItemColor(Item item) => item switch
         {
             Item.Empty => Empty,
-            Item.Person or Item.Plant or Item.MythicalCreature => People,
-            Item.Wax or Item.Glass or Item.Metal or Item.Sugar => Material,
-            Item.Snow or Item.Fire => Phenomenon,
+            Item.Person or Item.Plant or Item.MythicalCreature or Item.Cat or Item.Bird => People,
+            Item.Wax or Item.Glass or Item.Metal or Item.Sugar or Item.Paper or Item.Fabric or Item.Dough
+                or Item.CocoaPowder => Material,
+            Item.Snow or Item.Fire or Item.Bubbles or Item.Electricity => Phenomenon,
             _ => Product
         };
     }
@@ -41,10 +42,12 @@ namespace NewYearHustle
     internal sealed class DesktopUi
     {
         private readonly TMP_FontAsset font;
+        private readonly TMP_FontAsset displayFont;
 
-        internal DesktopUi(TMP_FontAsset font)
+        internal DesktopUi(TMP_FontAsset font, TMP_FontAsset displayFont)
         {
             this.font = font;
+            this.displayFont = displayFont != null ? displayFont : font;
         }
 
         internal static RectTransform Box(Transform parent, string name, float x, float y, float width, float height)
@@ -97,11 +100,19 @@ namespace NewYearHustle
 
         internal TextMeshProUGUI Label(Transform parent, string name, string text, Rect bounds, float size,
             Color color, bool bold = false, TextAlignmentOptions alignment = TextAlignmentOptions.MidlineLeft)
+            => CreateLabel(font, parent, name, text, bounds, size, color, bold, alignment);
+
+        internal TextMeshProUGUI DisplayLabel(Transform parent, string name, string text, Rect bounds, float size,
+            Color color, bool bold = false, TextAlignmentOptions alignment = TextAlignmentOptions.MidlineLeft)
+            => CreateLabel(displayFont, parent, name, text, bounds, size, color, bold, alignment);
+
+        private static TextMeshProUGUI CreateLabel(TMP_FontAsset asset, Transform parent, string name, string text,
+            Rect bounds, float size, Color color, bool bold, TextAlignmentOptions alignment)
         {
             RectTransform rect = Box(parent, name, bounds.x, bounds.y, bounds.width, bounds.height);
             rect.gameObject.SetActive(false);
             var label = rect.gameObject.AddComponent<TextMeshProUGUI>();
-            label.font = font;
+            label.font = asset;
             label.fontSize = size;
             label.fontStyle = bold ? FontStyles.Bold : FontStyles.Normal;
             label.color = color;
@@ -112,6 +123,84 @@ namespace NewYearHustle
             label.text = text;
             rect.gameObject.SetActive(true);
             return label;
+        }
+
+        internal UnityEngine.UI.RawImage Picture(Transform parent, string name, Rect bounds)
+        {
+            RectTransform rect = Box(parent, name, bounds.x, bounds.y, bounds.width, bounds.height);
+            var picture = rect.gameObject.AddComponent<UnityEngine.UI.RawImage>();
+            picture.raycastTarget = false;
+            return picture;
+        }
+
+        internal static void SetPicture(UnityEngine.UI.RawImage image, DesktopPicture picture)
+        {
+            Texture2D texture = picture?.GetTexture();
+            image.texture = texture;
+            image.enabled = texture != null;
+            if (texture == null)
+                return;
+
+            Rect bounds = image.rectTransform.rect;
+            float frameAspect = bounds.width / bounds.height;
+            float pictureAspect = (float)texture.width / texture.height;
+            float width = Mathf.Min(1, frameAspect / pictureAspect);
+            float height = Mathf.Min(1, pictureAspect / frameAspect);
+            image.uvRect = new Rect((1 - width) / 2, (1 - height) / 2, width, height);
+        }
+
+        internal UnityEngine.UI.ScrollRect ScrollList(RectTransform bounds)
+        {
+            Frame(bounds, Palette.Empty, inset: true);
+            float width = bounds.rect.width;
+            float height = bounds.rect.height;
+            var viewport = Box(bounds, "Viewport", 2, 2, width - 18, height - 4);
+            Panel(viewport, Palette.Empty, input: true);
+            viewport.gameObject.AddComponent<UnityEngine.UI.RectMask2D>();
+
+            var content = Box(viewport, "Content", 0, 0, 0, 0);
+            content.anchorMin = new Vector2(0, 1);
+            content.anchorMax = Vector2.one;
+            content.pivot = new Vector2(0.5f, 1);
+            content.anchoredPosition = Vector2.zero;
+            content.sizeDelta = Vector2.zero;
+            var layout = content.gameObject.AddComponent<UnityEngine.UI.VerticalLayoutGroup>();
+            layout.padding = new RectOffset(4, 4, 4, 4);
+            layout.spacing = 5;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+            content.gameObject.AddComponent<UnityEngine.UI.ContentSizeFitter>().verticalFit =
+                UnityEngine.UI.ContentSizeFitter.FitMode.PreferredSize;
+
+            var track = Box(bounds, "Scrollbar", width - 16, 2, 14, height - 4);
+            Frame(track, Palette.Line, input: true, inset: true);
+            var sliding = Box(track, "SlidingArea", 2, 2, 10, height - 8);
+            var thumb = Box(sliding, "Thumb", 0, 0, 0, 0);
+            var face = Frame(thumb, Palette.People, input: true);
+            var scrollbar = track.gameObject.AddComponent<UnityEngine.UI.Scrollbar>();
+            scrollbar.direction = UnityEngine.UI.Scrollbar.Direction.BottomToTop;
+            scrollbar.handleRect = thumb;
+            scrollbar.targetGraphic = face;
+            scrollbar.navigation = new UnityEngine.UI.Navigation { mode = UnityEngine.UI.Navigation.Mode.None };
+
+            var scroll = bounds.gameObject.AddComponent<UnityEngine.UI.ScrollRect>();
+            scroll.viewport = viewport;
+            scroll.content = content;
+            scroll.horizontal = false;
+            scroll.movementType = UnityEngine.UI.ScrollRect.MovementType.Clamped;
+            scroll.inertia = false;
+            scroll.scrollSensitivity = 30;
+            scroll.verticalScrollbar = scrollbar;
+            return scroll;
+        }
+
+        internal static RectTransform ListRow(UnityEngine.UI.ScrollRect list, string name, float height)
+        {
+            var row = Box(list.content, name, 0, 0, 0, height);
+            row.gameObject.AddComponent<UnityEngine.UI.LayoutElement>().preferredHeight = height;
+            return row;
         }
 
         internal UnityEngine.UI.Button Button(RectTransform rect, Color color, Action pressed, out UnityEngine.UI.Image image,

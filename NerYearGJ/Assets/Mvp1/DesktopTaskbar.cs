@@ -8,7 +8,9 @@ namespace NewYearHustle
     {
         Board,
         Orders,
-        Puddle
+        Puddle,
+        Pictures,
+        Player
     }
 
     internal enum WindowState
@@ -20,14 +22,23 @@ namespace NewYearHustle
 
     internal sealed class DesktopTaskbar
     {
-        internal const int ProgramCount = 3;
+        internal const int ProgramCount = 5;
         private const int Height = 60;
         private const int TabWidth = 144;
+        private const int TabGap = 6;
+        private const int TabStart = 130;
+        private const int TabSpace = 450;
+        private const int PuddleIndex = (int)WindowId.Puddle;
+        private const int BadgeWidth = 18;
+        private static readonly int[] CompactTabWidths = { 78, 82, 91, 99, 76 };
 
         private readonly RectTransform[] tabs = new RectTransform[ProgramCount];
+        private readonly RectTransform[] tabIcons = new RectTransform[ProgramCount];
         private readonly UnityEngine.UI.Image[] tabFaces = new UnityEngine.UI.Image[ProgramCount];
         private readonly TextMeshProUGUI[] tabLabels = new TextMeshProUGUI[ProgramCount];
         private readonly TextMeshProUGUI[] launcherLabels = new TextMeshProUGUI[ProgramCount];
+        private readonly UnityEngine.UI.Image puddleBadge;
+        private readonly TextMeshProUGUI puddleBadgeLabel;
         private readonly UnityEngine.UI.Image[] energyBars = new UnityEngine.UI.Image[Shift.MaxEnergy];
         private readonly UnityEngine.UI.Image[] moodBars = new UnityEngine.UI.Image[Shift.MaxMood];
         private readonly UnityEngine.UI.Image startFace;
@@ -35,6 +46,7 @@ namespace NewYearHustle
         private readonly TextMeshProUGUI energy;
         private readonly TextMeshProUGUI mood;
         private readonly TextMeshProUGUI clock;
+        private readonly TextMeshProUGUI date;
         private readonly TextMeshProUGUI overdue;
 
         internal DesktopTaskbar(RectTransform root, DesktopUi ui, Action<WindowId> selectTab,
@@ -47,29 +59,42 @@ namespace NewYearHustle
             var start = DesktopUi.Box(bar, "Start", 12, 12, 106, 36);
             ui.Button(start, Palette.People, () => SetLauncher(!launcher.gameObject.activeSelf), out startFace);
             DrawStartIcon(ui, start);
-            ui.Label(start, "Caption", "Пуск", new Rect(37, 3, 60, 30), 17, Palette.Ink, true);
+            ui.DisplayLabel(start, "Caption", "Пуск", new Rect(37, 3, 60, 30), 17, Palette.Ink, true);
 
             for (int i = 0; i < tabs.Length; i++)
             {
                 WindowId window = (WindowId)i;
-                var tab = DesktopUi.Box(bar, window.ToString(), 130 + i * (TabWidth + 6), 12, TabWidth, 36);
+                var tab = DesktopUi.Box(bar, window.ToString(), TabStart + i * (TabWidth + TabGap), 12, TabWidth, 36);
                 ui.Button(tab, Palette.Empty, () => selectTab(window), out tabFaces[i]);
-                DrawProgramIcon(ui, tab, window, 9, 9);
-                tabLabels[i] = ui.Label(tab, "Caption", TitleFor(window), new Rect(33, 3, 104, 30),
+                tabIcons[i] = DrawProgramIcon(ui, tab, window, 9, 9);
+                tabLabels[i] = ui.DisplayLabel(tab, "Caption", TitleFor(window), new Rect(33, 3, 104, 30),
                     16, Palette.Ink, true);
+                tabLabels[i].enableAutoSizing = true;
+                tabLabels[i].fontSizeMin = 12;
+                tabLabels[i].fontSizeMax = 16;
+                tabLabels[i].overflowMode = TextOverflowModes.Ellipsis;
                 tabs[i] = tab;
             }
 
+            var unreadBadge = DesktopUi.Box(tabs[PuddleIndex], "Unread", 0, 9, BadgeWidth, 18);
+            puddleBadge = ui.Panel(unreadBadge, Palette.Pine);
+            puddleBadgeLabel = ui.DisplayLabel(unreadBadge, "Count", "", new Rect(0, 0, BadgeWidth, 18),
+                12, Palette.White, true, TextAlignmentOptions.Center);
+            puddleBadgeLabel.enableAutoSizing = true;
+            puddleBadgeLabel.fontSizeMin = 8;
+            puddleBadgeLabel.fontSizeMax = 12;
+            unreadBadge.gameObject.SetActive(false);
+
             var cheat = DesktopUi.Box(bar, "Break", 586, 10, 182, 40);
             ui.Button(cheat, Palette.Gold, takeBreak, out _);
-            ui.Label(cheat, "Caption", $"Перерыв · {Shift.BreakMinutes} мин", new Rect(10, 2, 162, 20), 15, Palette.Ink, true);
-            ui.Label(cheat, "Cost", $"Энергия +{Shift.BreakEnergy} · Настроение +{Shift.BreakMood}",
+            ui.DisplayLabel(cheat, "Caption", $"Перерыв · {Shift.BreakMinutes} мин", new Rect(10, 2, 162, 20), 15, Palette.Ink, true);
+            ui.DisplayLabel(cheat, "Cost", $"Энергия +{Shift.BreakEnergy} · Настроение +{Shift.BreakMood}",
                 new Rect(10, 21, 162, 15), 11, Palette.Ink);
 
             var tray = DesktopUi.Box(bar, "Tray", 778, 9, 490, 42);
             ui.Frame(tray, Palette.Empty, inset: true);
-            ui.Label(tray, "OverdueCaption", "Просрочки", new Rect(9, 3, 75, 16), 11, Palette.Muted);
-            overdue = ui.Label(tray, "Overdue", "", new Rect(9, 19, 75, 18), 15, Palette.Ink, true);
+            ui.DisplayLabel(tray, "OverdueCaption", "Просрочки", new Rect(9, 3, 75, 16), 11, Palette.Muted);
+            overdue = ui.DisplayLabel(tray, "Overdue", "", new Rect(9, 19, 75, 18), 15, Palette.Ink, true);
             ui.Panel(DesktopUi.Box(tray, "OverdueDivider", 87, 6, 1, 30), Palette.Line);
 
             energy = BuildMeter(ui, tray, "Energy", 98, energyBars);
@@ -77,26 +102,26 @@ namespace NewYearHustle
             mood = BuildMeter(ui, tray, "Mood", 241, moodBars);
 
             ui.Panel(DesktopUi.Box(tray, "ClockDivider", 380, 6, 1, 30), Palette.Line);
-            ui.Label(tray, "Date", "30 декабря", new Rect(390, 2, 91, 16), 11, Palette.Muted,
+            date = ui.DisplayLabel(tray, "Date", "", new Rect(390, 2, 91, 16), 11, Palette.Muted,
                 alignment: TextAlignmentOptions.MidlineRight);
-            clock = ui.Label(tray, "Clock", "", new Rect(390, 17, 91, 22), 19, Palette.Ink, true,
+            clock = ui.DisplayLabel(tray, "Clock", "", new Rect(390, 17, 91, 22), 19, Palette.Ink, true,
                 TextAlignmentOptions.MidlineRight);
 
             launcher = DesktopUi.Box(root, "StartMenu", 0, 0, root.sizeDelta.x, root.sizeDelta.y);
             ui.Button(launcher, Color.clear, () => SetLauncher(false), out _, bevel: false);
-            const int menuHeight = 179;
+            const int menuHeight = 50 + ProgramCount * 43;
             var menu = DesktopUi.Box(launcher, "Programs", 12, top - menuHeight, 226, menuHeight);
             ui.Frame(menu, Palette.Desktop, input: true);
             var title = DesktopUi.Box(menu, "Title", 4, 4, 218, 29);
             ui.Panel(title, Palette.Pine);
-            ui.Label(title, "Caption", "Программы", new Rect(10, 2, 198, 25), 15, Palette.White, true);
+            ui.DisplayLabel(title, "Caption", "Программы", new Rect(10, 2, 198, 25), 15, Palette.White, true);
             for (int i = 0; i < tabs.Length; i++)
             {
                 WindowId window = (WindowId)i;
                 var item = DesktopUi.Box(menu, window.ToString(), 8, 41 + i * 43, 210, 38);
                 ui.Button(item, Palette.Paper, () => openWindow(window), out _);
                 DrawProgramIcon(ui, item, window, 10, 10);
-                launcherLabels[i] = ui.Label(item, "Caption", TitleFor(window), new Rect(35, 3, 164, 32),
+                launcherLabels[i] = ui.DisplayLabel(item, "Caption", TitleFor(window), new Rect(35, 3, 164, 32),
                     16, Palette.Ink, true);
             }
 
@@ -112,7 +137,7 @@ namespace NewYearHustle
                 units[i] = ui.Panel(cell, Palette.Line);
             }
 
-            return ui.Label(tray, name, "", new Rect(x, 3, 132, 17), 13, Palette.Ink, true);
+            return ui.DisplayLabel(tray, name, "", new Rect(x, 3, 132, 17), 13, Palette.Ink, true);
         }
 
         private static void RenderMeter(TextMeshProUGUI label, string name, int value, UnityEngine.UI.Image[] units, Color fill)
@@ -126,10 +151,12 @@ namespace NewYearHustle
         {
             WindowId.Board => "DOSka",
             WindowId.Orders => "Nasana",
+            WindowId.Pictures => "Картинки",
+            WindowId.Player => "Плеер",
             _ => "Puddle"
         };
 
-        internal static void DrawProgramIcon(DesktopUi ui, RectTransform parent, WindowId window, float x, float y,
+        internal static RectTransform DrawProgramIcon(DesktopUi ui, RectTransform parent, WindowId window, float x, float y,
             float size = 18)
         {
             var icon = DesktopUi.Box(parent, "ProgramIcon", x, y, 18, 18);
@@ -147,6 +174,21 @@ namespace NewYearHustle
                     for (int i = 0; i < 3; i++)
                         ui.Panel(DesktopUi.Box(icon, "Line", 3, 4 + i * 4, 12, 2), Palette.Warning);
                     break;
+                case WindowId.Pictures:
+                    ui.Panel(DesktopUi.Box(icon, "TabShadow", 1, 3, 9, 6), Palette.Warning);
+                    ui.Panel(DesktopUi.Box(icon, "FolderShadow", 1, 7, 17, 10), Palette.Warning);
+                    ui.Panel(DesktopUi.Box(icon, "Tab", 2, 4, 7, 5), Palette.Material);
+                    ui.Panel(DesktopUi.Box(icon, "Folder", 2, 8, 15, 8), Palette.Gold);
+                    ui.Panel(DesktopUi.Box(icon, "Edge", 3, 9, 13, 1), Palette.Warm);
+                    break;
+                case WindowId.Player:
+                    ui.Panel(icon, Palette.Product);
+                    ui.Panel(DesktopUi.Box(icon, "Cassette", 2, 4, 14, 11), Palette.Pine);
+                    ui.Panel(DesktopUi.Box(icon, "TapeWindow", 4, 6, 10, 4), Palette.White);
+                    ui.Panel(DesktopUi.Box(icon, "Reel", 5, 7, 2, 2), Palette.PineLight);
+                    ui.Panel(DesktopUi.Box(icon, "Reel", 11, 7, 2, 2), Palette.PineLight);
+                    ui.Panel(DesktopUi.Box(icon, "Label", 5, 12, 8, 2), Palette.Phenomenon);
+                    break;
                 default:
                     ui.Panel(icon, Palette.Phenomenon);
                     ui.Panel(DesktopUi.Box(icon, "Bubble", 3, 3, 12, 9), Palette.PineLight);
@@ -154,6 +196,8 @@ namespace NewYearHustle
                     ui.Panel(DesktopUi.Box(icon, "Text", 5, 6, 8, 2), Palette.White);
                     break;
             }
+
+            return icon;
         }
 
         private static void DrawStartIcon(DesktopUi ui, RectTransform parent)
@@ -174,31 +218,66 @@ namespace NewYearHustle
 
         internal void RenderTabs(DesktopWindow[] windows, WindowId focusedWindow, int unread, bool hasCall)
         {
-            int visible = 0;
+            bool puddleNotification = unread > 0 || hasCall;
+            int count = 0;
+            foreach (DesktopWindow window in windows)
+            {
+                if (window.State != WindowState.Closed)
+                    count++;
+            }
+
+            if (puddleNotification && windows[PuddleIndex].State == WindowState.Closed)
+                count++;
+
+            float tabWidth = Mathf.Min(TabWidth, (TabSpace + TabGap) / (float)Mathf.Max(1, count) - TabGap);
+            bool compact = count == ProgramCount;
+            float nextTab = TabStart;
             for (int i = 0; i < windows.Length; i++)
             {
                 WindowState state = windows[i].State;
                 bool active = state == WindowState.Open && (WindowId)i == focusedWindow;
-                tabs[i].gameObject.SetActive(state != WindowState.Closed);
-                if (state != WindowState.Closed)
+                bool notification = i == PuddleIndex && puddleNotification;
+                bool visible = state != WindowState.Closed || notification;
+                tabs[i].gameObject.SetActive(visible);
+                if (visible)
                 {
-                    tabs[i].anchoredPosition = new Vector2(130 + visible * (TabWidth + 6), -12);
-                    visible++;
+                    float width = compact ? CompactTabWidths[i] : tabWidth;
+                    tabs[i].anchoredPosition = new Vector2(nextTab, -12);
+                    tabs[i].sizeDelta = new Vector2(width, 36);
+                    tabIcons[i].anchoredPosition = compact ? new Vector2(6, -10) : new Vector2(9, -9);
+                    tabIcons[i].localScale = compact ? new Vector3(15f / 18, 15f / 18, 1) : Vector3.one;
+                    float labelLeft = compact ? 25 : 33;
+                    float labelRight = width - 4;
+                    if (i == PuddleIndex && unread > 0)
+                    {
+                        float badgeLeft = labelRight - BadgeWidth;
+                        puddleBadge.rectTransform.anchoredPosition = new Vector2(badgeLeft, -9);
+                        labelRight = badgeLeft - 2;
+                    }
+
+                    tabLabels[i].fontSizeMin = compact && i == PuddleIndex ? 11 : 12;
+                    DesktopUi.Place(tabLabels[i].rectTransform, new Rect(labelLeft, 3, labelRight - labelLeft, 30));
+                    nextTab += width + TabGap;
                 }
 
-                bool notification = (WindowId)i == WindowId.Puddle && (unread > 0 || hasCall);
                 tabFaces[i].color = active ? Palette.PineLight : notification ? Palette.Material : Palette.Empty;
                 tabLabels[i].color = active ? Palette.White : Palette.Ink;
             }
 
+            puddleBadge.gameObject.SetActive(unread > 0);
+            puddleBadge.color = hasCall ? Palette.Warning : Palette.Pine;
+            puddleBadgeLabel.text = hasCall ? $"{unread}!" : unread.ToString();
+            tabLabels[PuddleIndex].text = hasCall && unread == 0 ? "Puddle !" : "Puddle";
+
             string puddleTitle = unread > 0 ? $"Puddle ({unread})" : "Puddle";
-            tabLabels[(int)WindowId.Puddle].text = hasCall ? "Puddle !" : puddleTitle;
-            launcherLabels[(int)WindowId.Puddle].text = hasCall ? "Puddle · звонок" : puddleTitle;
+            launcherLabels[PuddleIndex].text = hasCall ? $"{puddleTitle} · звонок" : puddleTitle;
         }
 
         internal void RenderTray(Shift shift)
         {
+            date.text = $"{shift.Day} декабря";
             clock.text = Shift.Clock(shift.Minute);
+            clock.color = shift.OnPace ? Palette.Ink : Palette.Warning;
             RenderMeter(energy, "Энергия", shift.Energy, energyBars, Palette.PineLight);
             RenderMeter(mood, "Настроение", shift.Mood, moodBars, Palette.Gold);
             overdue.text = $"{shift.Overdue} / {Shift.MaxOverdue}";

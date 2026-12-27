@@ -1,3 +1,4 @@
+using System.Collections;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -16,6 +17,10 @@ namespace NewYearHustle
         private TextMeshProUGUI label;
         private GameObject dot;
         private bool dragged;
+        private RectTransform face;
+        private UnityEngine.UI.Image flash;
+        private readonly UnityEngine.UI.Image[] sparks = new UnityEngine.UI.Image[6];
+        private Coroutine mergeFeedback;
 
         internal RectTransform Bounds { get; private set; }
 
@@ -26,12 +31,26 @@ namespace NewYearHustle
             index = slot;
             Bounds = (RectTransform)transform;
             border = ui.Panel(Bounds, Palette.Line, true);
-            tile = ui.Panel(DesktopUi.Box(Bounds, "Tile", 2, 2, size - 4, size - 4), Palette.Empty);
-            dot = DesktopUi.Box(Bounds, "GridDot", size / 2 - 2, size / 2 - 2, 4, 4).gameObject;
+            face = DesktopUi.Box(Bounds, "Face", 0, 0, size, size);
+            face.anchorMin = face.anchorMax = face.pivot = new Vector2(0.5f, 0.5f);
+            face.anchoredPosition = Vector2.zero;
+            tile = ui.Panel(DesktopUi.Box(face, "Tile", 2, 2, size - 4, size - 4), Palette.Empty);
+            dot = DesktopUi.Box(face, "GridDot", size / 2 - 2, size / 2 - 2, 4, 4).gameObject;
             ui.Panel((RectTransform)dot.transform, Palette.Line);
-            icon = ui.Panel(DesktopUi.Box(Bounds, "Icon", 16, 8, size - 32, size - 32), Color.white);
-            label = ui.Label(Bounds, "Item", "", new Rect(3, size - 22, size - 6, 18),
+            icon = ui.Panel(DesktopUi.Box(face, "Icon", 16, 8, size - 32, size - 32), Color.white);
+            label = ui.Label(face, "Item", "", new Rect(3, size - 22, size - 6, 18),
                 13, Palette.Ink, true, TextAlignmentOptions.Center);
+            label.enableAutoSizing = true;
+            label.fontSizeMin = 10;
+            label.fontSizeMax = 13;
+            label.overflowMode = TextOverflowModes.Ellipsis;
+            flash = ui.Panel(DesktopUi.Box(face, "MergeFlash", 2, 2, size - 4, size - 4), Color.clear);
+            for (int i = 0; i < sparks.Length; i++)
+            {
+                RectTransform bit = DesktopUi.Box(face, "MergeSpark", 0, 0, 5, 5);
+                bit.anchorMin = bit.anchorMax = bit.pivot = new Vector2(0.5f, 0.5f);
+                sparks[i] = ui.Panel(bit, Color.clear);
+            }
         }
 
         internal static string ShortName(Item item) => item switch
@@ -53,6 +72,68 @@ namespace NewYearHustle
             label.enabled = shown != Item.Empty;
             label.text = ShortName(shown);
             dot.SetActive(shown == Item.Empty);
+        }
+
+        internal void PlayMergeFeedback(bool success)
+        {
+            if (!isActiveAndEnabled)
+                return;
+            if (mergeFeedback != null)
+                StopCoroutine(mergeFeedback);
+            ResetFeedback();
+            mergeFeedback = StartCoroutine(AnimateMerge(success));
+        }
+
+        private IEnumerator AnimateMerge(bool success)
+        {
+            float duration = success ? 0.45f : 0.28f;
+            float started = Time.time;
+            while (Time.time - started < duration)
+            {
+                float progress = (Time.time - started) / duration;
+                float fade = 1 - progress;
+                if (success)
+                {
+                    float scale = 1 + Mathf.Sin(progress * Mathf.PI) * fade * 0.19f;
+                    face.localScale = new Vector3(scale, scale, 1);
+                    flash.color = new Color(0.54f, 0.88f, 0.58f, 0.47f * fade);
+                    for (int i = 0; i < sparks.Length; i++)
+                    {
+                        float angle = (i + 0.25f) * 2 * Mathf.PI / sparks.Length;
+                        float distance = Mathf.Lerp(10, face.rect.width * 0.48f, Mathf.Sqrt(progress));
+                        sparks[i].rectTransform.anchoredPosition = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * distance;
+                        sparks[i].color = new Color(1f, 0.89f, 0.48f, fade);
+                    }
+                }
+                else
+                {
+                    face.anchoredPosition = new Vector2(Mathf.Sin(progress * Mathf.PI * 7) * fade * 6, 0);
+                    flash.color = new Color(0.8f, 0.28f, 0.25f, 0.32f * fade);
+                }
+
+                yield return null;
+            }
+
+            ResetFeedback();
+            mergeFeedback = null;
+        }
+
+        private void OnDisable()
+        {
+            if (mergeFeedback != null)
+                StopCoroutine(mergeFeedback);
+            mergeFeedback = null;
+            if (flash != null)
+                ResetFeedback();
+        }
+
+        private void ResetFeedback()
+        {
+            face.anchoredPosition = Vector2.zero;
+            face.localScale = Vector3.one;
+            flash.color = Color.clear;
+            foreach (var spark in sparks)
+                spark.color = Color.clear;
         }
 
         public void OnPointerEnter(PointerEventData eventData) => desktop.HoverSlot(index);

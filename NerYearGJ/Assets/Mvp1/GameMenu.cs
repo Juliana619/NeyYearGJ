@@ -1,0 +1,255 @@
+using System;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+
+namespace NewYearHustle
+{
+    internal sealed class GameMenu
+    {
+        private enum Page
+        {
+            Main,
+            Playing,
+            Paused,
+            Settings
+        }
+
+        private readonly GameAudio audio;
+        private readonly RectTransform gameplay;
+        private readonly CanvasGroup gameInput;
+        private readonly RectTransform main;
+        private readonly RectTransform mainDialog;
+        private readonly RectTransform pause;
+        private readonly RectTransform pauseButtons;
+        private readonly RectTransform settings;
+
+        private Page page;
+        private Page settingsReturn;
+        private bool holdsPause;
+        private float resumeTimeScale;
+
+        internal bool IsPlaying => page == Page.Playing;
+
+        internal GameMenu(RectTransform gameplay, DesktopUi ui, GameAudio audio, Action play,
+            Action leaveShift, Action exitGame)
+        {
+            this.gameplay = gameplay;
+            this.audio = audio;
+            gameInput = gameplay.gameObject.AddComponent<CanvasGroup>();
+
+            RectTransform root = Stretch(gameplay.parent, "GameMenu");
+            main = Stretch(root, "MainMenu");
+            BuildMainWallpaper(main, ui);
+            mainDialog = Dialog(main, ui, "TitleWindow", "Новогодняя суета", 414, 294);
+            Button(mainDialog, ui, "Play", "Играть", new Rect(32, 71, 350, 52), Palette.People, play);
+            Button(mainDialog, ui, "Settings", "Настройки", new Rect(32, 141, 350, 52), Palette.Empty, ShowSettings);
+            Button(mainDialog, ui, "Exit", "Выход", new Rect(32, 211, 350, 52), Palette.Empty, exitGame);
+
+            pause = Stretch(root, "PauseMenu");
+            ui.Button(pause, new Color(0, 0, 0, 0.70f), ResumeFromPause, out _, bevel: false).transition =
+                UnityEngine.UI.Selectable.Transition.None;
+            pauseButtons = Center(pause, "PauseButtons", 284, 120);
+            Button(pauseButtons, ui, "Settings", "Настройки", new Rect(0, 0, 284, 52), Palette.People, ShowSettings);
+            Button(pauseButtons, ui, "MainMenu", "Выйти в меню", new Rect(0, 68, 284, 52), Palette.Empty, leaveShift);
+
+            settings = Stretch(root, "SettingsMenu");
+            var blocker = ui.Panel(settings, Color.clear, input: true);
+            blocker.canvasRenderer.cullTransparentMesh = false;
+            RectTransform dialog = Dialog(settings, ui, "SettingsWindow", "Настройки", 484, 304);
+            VolumeSlider(dialog, ui, "Effects", "Громкость звука", 60, audio.EffectsVolume,
+                audio.SetEffectsVolume, audio.PlayClick);
+            VolumeSlider(dialog, ui, "Music", "Громкость музыки", 143, audio.MusicVolume,
+                audio.SetMusicVolume);
+            Button(dialog, ui, "Back", "Назад", new Rect(318, 239, 140, 42), Palette.People, CloseSettings);
+
+            Show(Page.Main);
+        }
+
+        private static RectTransform Stretch(Transform parent, string name)
+        {
+            RectTransform rect = DesktopUi.Box(parent, name, 0, 0, 0, 0);
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            return rect;
+        }
+
+        private static RectTransform Center(RectTransform parent, string name, float width, float height)
+        {
+            RectTransform rect = DesktopUi.Box(parent, name, 0, 0, width, height);
+            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = Vector2.zero;
+            return rect;
+        }
+
+        private static void BuildMainWallpaper(RectTransform parent, DesktopUi ui)
+        {
+            ui.Panel(parent, Palette.Ink, input: true);
+            RoomView.AddWallpaper(Stretch(parent, "RoomWallpaper"));
+            ui.Panel(Stretch(parent, "WallpaperShade"), new Color(0.035f, 0.105f, 0.085f, 0.59f));
+        }
+
+        private static RectTransform Dialog(RectTransform parent, DesktopUi ui, string name, string title,
+            float width, float height)
+        {
+            RectTransform window = Center(parent, name, width, height);
+            ui.Frame(window, Palette.Desktop, input: true);
+            RectTransform titlebar = DesktopUi.Box(window, "TitleBar", 4, 4, width - 8, 39);
+            ui.Panel(titlebar, Palette.Pine);
+            ui.Label(titlebar, "Title", title, new Rect(12, 2, width - 32, 35), 22, Palette.White, true);
+            return window;
+        }
+
+        private void Button(RectTransform parent, DesktopUi ui, string name, string caption, Rect bounds,
+            Color fill, Action action)
+        {
+            RectTransform rect = DesktopUi.Box(parent, name, bounds.x, bounds.y, bounds.width, bounds.height);
+            ui.Button(rect, fill, () =>
+            {
+                audio.PlayClick();
+                action();
+            }, out _);
+            ui.Label(rect, "Caption", caption, new Rect(8, 2, bounds.width - 16, bounds.height - 4),
+                19, Palette.Ink, true, TextAlignmentOptions.Center);
+        }
+
+        private static void VolumeSlider(RectTransform parent, DesktopUi ui, string name,
+            string caption, float top, int initial, Action<int> changed, Action preview = null)
+        {
+            const float width = 432;
+            RectTransform row = DesktopUi.Box(parent, name, 26, top, width, 64);
+            ui.Label(row, "Label", caption, new Rect(0, 0, width - 68, 25), 17, Palette.Ink, true);
+            TextMeshProUGUI percent = ui.Label(row, "Value", initial + "%", new Rect(width - 62, 0, 62, 25),
+                17, Palette.Ink, true, TextAlignmentOptions.MidlineRight);
+
+            RectTransform bounds = DesktopUi.Box(row, "Slider", 0, 27, width, 34);
+            var hit = ui.Panel(bounds, Color.clear, input: true);
+            hit.canvasRenderer.cullTransparentMesh = false;
+            ui.Frame(DesktopUi.Box(bounds, "Track", 0, 10, width, 14), Palette.Line, inset: true);
+            RectTransform fillArea = DesktopUi.Box(bounds, "FillArea", 2, 12, width - 4, 10);
+            RectTransform fill = Stretch(fillArea, "Fill");
+            ui.Panel(fill, Palette.PineLight);
+
+            RectTransform handleArea = DesktopUi.Box(bounds, "HandleArea", 10, 4, width - 20, 26);
+            RectTransform handle = DesktopUi.Box(handleArea, "Handle", 0, 0, 20, 26);
+            handle.anchorMin = Vector2.zero;
+            handle.anchorMax = new Vector2(0, 1);
+            handle.pivot = new Vector2(0.5f, 0.5f);
+            handle.sizeDelta = new Vector2(20, 0);
+            handle.anchoredPosition = Vector2.zero;
+            UnityEngine.UI.Image thumb = ui.Frame(handle, Palette.People, input: true);
+            ui.Panel(DesktopUi.Box(handle, "Grip", 9, 6, 2, 14), Palette.Edge);
+
+            var slider = bounds.gameObject.AddComponent<UnityEngine.UI.Slider>();
+            slider.targetGraphic = thumb;
+            slider.direction = UnityEngine.UI.Slider.Direction.LeftToRight;
+            slider.fillRect = fill;
+            slider.handleRect = handle;
+            slider.minValue = 0;
+            slider.maxValue = 100;
+            slider.wholeNumbers = true;
+            slider.SetValueWithoutNotify(initial);
+            slider.onValueChanged.AddListener(value =>
+            {
+                int level = Mathf.RoundToInt(value);
+                percent.text = level + "%";
+                changed(level);
+            });
+
+            if (preview != null)
+            {
+                var pointer = bounds.gameObject.AddComponent<EventTrigger>();
+                var release = new EventTrigger.Entry { eventID = EventTriggerType.PointerUp };
+                release.callback.AddListener(_ => preview());
+                pointer.triggers.Add(release);
+            }
+        }
+
+        internal void BeginPlaying()
+        {
+            audio.StartMusic();
+            Show(Page.Playing);
+        }
+
+        internal void ShowMain()
+        {
+            audio.SaveSettings();
+            Show(Page.Main);
+        }
+
+        internal void ShowPause()
+        {
+            audio.PlayClick();
+            Show(Page.Paused);
+        }
+
+        internal void Back()
+        {
+            if (page == Page.Settings)
+            {
+                audio.PlayClick();
+                CloseSettings();
+            }
+            else if (page == Page.Paused)
+            {
+                ResumeFromPause();
+            }
+        }
+
+        private void ResumeFromPause()
+        {
+            audio.PlayClick();
+            Show(Page.Playing);
+        }
+
+        private void ShowSettings()
+        {
+            settingsReturn = page;
+            audio.StartMusic();
+            Show(Page.Settings);
+        }
+
+        private void CloseSettings()
+        {
+            audio.SaveSettings();
+            Show(settingsReturn);
+        }
+
+        private void Show(Page next)
+        {
+            page = next;
+            bool showMain = page == Page.Main || (page == Page.Settings && settingsReturn == Page.Main);
+            bool showPause = page == Page.Paused || (page == Page.Settings && settingsReturn == Page.Paused);
+            if (showPause && !holdsPause)
+            {
+                holdsPause = true;
+                resumeTimeScale = Time.timeScale;
+                Time.timeScale = 0;
+            }
+            else if (!showPause)
+            {
+                ReleasePause();
+            }
+
+            gameplay.gameObject.SetActive(!showMain);
+            gameInput.interactable = gameInput.blocksRaycasts = IsPlaying;
+            main.gameObject.SetActive(showMain);
+            mainDialog.gameObject.SetActive(page == Page.Main);
+            pause.gameObject.SetActive(showPause);
+            pauseButtons.gameObject.SetActive(page == Page.Paused);
+            settings.gameObject.SetActive(page == Page.Settings);
+            EventSystem.current?.SetSelectedGameObject(null);
+        }
+
+        internal void ReleasePause()
+        {
+            if (!holdsPause)
+                return;
+
+            Time.timeScale = resumeTimeScale;
+            holdsPause = false;
+        }
+    }
+}
+

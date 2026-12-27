@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using TMPro;
 using UnityEngine;
 
@@ -6,6 +7,8 @@ namespace NewYearHustle
 {
     internal sealed class NasanaOrders
     {
+        internal const float DeliveryFeedbackSeconds = 0.85f;
+        private const float ShakeDuration = 0.32f;
         private const int ListWidth = 432;
         private const int ListHeight = 462;
         private const int ViewWidth = 408;
@@ -15,11 +18,6 @@ namespace NewYearHustle
         private const int TitleWidth = InnerWidth - TextLeft - 92;
         private const int DescriptionWidth = InnerWidth - 24;
         private const int DescriptionTop = 13;
-        private const int TagGap = 4;
-        private static readonly Color[] TagColors =
-        {
-            Palette.People, Palette.Phenomenon, Palette.Material, new Color32(228, 218, 234, 255)
-        };
 
         private enum Tab
         {
@@ -30,13 +28,16 @@ namespace NewYearHustle
 
         private readonly OrderRow[] rows = new OrderRow[Shift.OrderCount];
         private readonly Action changed;
+        private readonly Action<int> revealRecipe;
         private readonly ItemArt itemArt;
         private readonly UnityEngine.UI.ScrollRect scroll;
         private readonly UnityEngine.UI.Scrollbar scrollbar;
         private readonly TextMeshProUGUI deliveryCount;
+        private readonly TextMeshProUGUI paceGoal;
         private readonly TextMeshProUGUI emptyList;
         private readonly GameObject lossCondition;
         private readonly GameObject returnToResults;
+        private readonly GameObject nextDay;
         private readonly (UnityEngine.UI.Image Face, TextMeshProUGUI Caption) currentTab;
         private readonly (UnityEngine.UI.Image Face, TextMeshProUGUI Caption) completedTab;
         private readonly (UnityEngine.UI.Image Face, TextMeshProUGUI Caption) authorTab;
@@ -48,7 +49,14 @@ namespace NewYearHustle
         private readonly RectTransform hintGuide;
         private readonly RectTransform dropHint;
         private readonly UnityEngine.UI.Button submitButton;
+        private readonly RectTransform recipeButton;
+        private readonly TextMeshProUGUI recipeCaption;
+        private readonly RectTransform deliveryFeedback;
+        private readonly CanvasGroup deliveryAlpha;
+        private float deliveryAt;
+        private float deliveryTop;
         private int expandedOrder = -1;
+        private bool showingRecipe;
         private Tab selectedTab;
         private string authorFilter;
         private bool layoutDirty = true;
@@ -59,25 +67,30 @@ namespace NewYearHustle
             internal OrderBrief Brief { get; }
             internal RectTransform Bounds;
             internal RectTransform Header;
-            internal RectTransform Divider;
+            internal RectTransform Visual;
+            internal float ShakeUntil;
             internal UnityEngine.UI.LayoutElement Layout;
             internal UnityEngine.UI.Image Face;
-            internal RectTransform Tags;
             internal TextMeshProUGUI Status;
+            internal TextMeshProUGUI Deadline;
             internal TextMeshProUGUI Toggle;
 
             internal OrderRow(Order order)
             {
                 Order = order;
-                Brief = OrderBrief.For(order.Product);
+                Brief = OrderBrief.For(order);
             }
         }
 
-        internal NasanaOrders(RectTransform pane, DesktopUi ui, ItemArt itemArt, Action changed, Action<int> submit, Action showResults)
+        internal NasanaOrders(RectTransform pane, DesktopUi ui, ItemArt itemArt, Action changed, Action<int> submit,
+            Action showResults, Action advanceDay, Action<int> revealRecipe)
         {
             this.changed = changed;
+            this.revealRecipe = revealRecipe;
             this.itemArt = itemArt;
             ui.Label(pane, "Heading", "Мои задачи", new Rect(13, 39, 200, 30), 20, Palette.Ink, true);
+            paceGoal = ui.Label(pane, "PaceGoal", "", new Rect(160, 42, 114, 25), 13, Palette.Muted,
+                alignment: TextAlignmentOptions.MidlineRight);
             deliveryCount = ui.Label(pane, "Completed", "", new Rect(286, 42, 156, 25), 14, Palette.Muted,
                 alignment: TextAlignmentOptions.MidlineRight);
             lossCondition = ui.Label(pane, "LossCondition", "Третья просрочка завершает смену.",
@@ -87,6 +100,11 @@ namespace NewYearHustle
             ui.Label(results, "Caption", "К итогам смены", new Rect(4, 2, 144, 28), 14,
                 Palette.Ink, true, TextAlignmentOptions.Center);
             returnToResults = results.gameObject;
+            var advance = DesktopUi.Box(pane, "NextDay", 266, 576, 178, 32);
+            ui.Button(advance, Palette.Gold, advanceDay, out _);
+            ui.Label(advance, "Caption", "Следующая смена", new Rect(4, 2, 170, 28), 14,
+                Palette.Ink, true, TextAlignmentOptions.Center);
+            nextDay = advance.gameObject;
 
             var tabs = DesktopUi.Box(pane, "Tabs", 12, 73, ListWidth, 32);
             currentTab = BuildTab(tabs, ui, Tab.Current, "Текущие", 0, 112);
@@ -141,6 +159,7 @@ namespace NewYearHustle
 
             description = ui.Label(details, "Description", "", new Rect(12, DescriptionTop, DescriptionWidth, 0), 16,
                 Palette.Ink, alignment: TextAlignmentOptions.TopLeft);
+            description.richText = true;
             description.textWrappingMode = TextWrappingModes.Normal;
             description.lineSpacing = 2;
             description.gameObject.AddComponent<OrderHintLinks>().Initialize(description, PinHint);
@@ -150,9 +169,21 @@ namespace NewYearHustle
             submitButton = ui.Button(submitBounds, Palette.People, () => submit(expandedOrder), out _);
             ui.Label(submitBounds, "Caption", "Сдать", new Rect(5, 3, 92, 26), 15,
                 Palette.Ink, true, TextAlignmentOptions.Center);
-            dropHint = ui.Label(details, "DropHint", "Перетащи предмет сюда.",
-                new Rect(126, 0, 258, 32), 14, Palette.Muted).rectTransform;
+            dropHint = ui.Label(details, "DropHint", "Можно перетащить предмет на карточку.",
+                new Rect(12, 0, DescriptionWidth, 24), 14, Palette.Muted).rectTransform;
+            recipeButton = DesktopUi.Box(details, "Recipe", 192, 0, 168, 32);
+            ui.Button(recipeButton, Palette.Material, ToggleRecipe, out _);
+            recipeCaption = ui.Label(recipeButton, "Caption", "", new Rect(4, 2, 160, 28), 14,
+                Palette.Ink, true, TextAlignmentOptions.Center);
             details.gameObject.SetActive(false);
+
+            deliveryFeedback = DesktopUi.Box(viewport, "DeliveryFeedback", 0, 0, 156, 37);
+            ui.Frame(deliveryFeedback, Palette.People);
+            ui.Label(deliveryFeedback, "Caption", "Задача выполнена", new Rect(9, 3, 138, 31),
+                14, Palette.Ink, true, TextAlignmentOptions.Center);
+            deliveryAlpha = deliveryFeedback.gameObject.AddComponent<CanvasGroup>();
+            deliveryAlpha.blocksRaycasts = false;
+            deliveryFeedback.gameObject.SetActive(false);
         }
 
         private (UnityEngine.UI.Image Face, TextMeshProUGUI Caption) BuildTab(RectTransform tabs, DesktopUi ui,
@@ -195,10 +226,14 @@ namespace NewYearHustle
         {
             var row = new OrderRow(Shift.OrderAt(index));
             row.Bounds = DesktopUi.Box(content, row.Order.Product.ToString(), 0, 0, RowWidth, 60);
-            ui.Frame(row.Bounds, Palette.Paper);
+            row.Visual = DesktopUi.Box(row.Bounds, "Visual", 0, 0, 0, 0);
+            row.Visual.anchorMin = Vector2.zero;
+            row.Visual.anchorMax = Vector2.one;
+            row.Visual.offsetMin = row.Visual.offsetMax = Vector2.zero;
+            ui.Frame(row.Visual, Palette.Paper);
             row.Layout = row.Bounds.gameObject.AddComponent<UnityEngine.UI.LayoutElement>();
             row.Layout.preferredHeight = 64;
-            row.Header = DesktopUi.Box(row.Bounds, "Header", 2, 2, InnerWidth, 60);
+            row.Header = DesktopUi.Box(row.Visual, "Header", 2, 2, InnerWidth, 60);
             ui.Button(row.Header, Palette.White, () => ToggleOrder(index), out row.Face, bevel: false);
 
             Action showAuthor = () =>
@@ -220,13 +255,14 @@ namespace NewYearHustle
             authorName.fontStyle = FontStyles.Underline;
             authorName.overflowMode = TextOverflowModes.Ellipsis;
             float authorWidth = Mathf.Min(TitleWidth, Mathf.Ceil(authorName.GetPreferredValues(authorName.text).x) + 3);
-            authorBounds.sizeDelta = new Vector2(authorWidth, 18);
-            authorName.rectTransform.sizeDelta = new Vector2(authorWidth, 17);
-            row.Tags = BuildTags(ui, row.Header, row.Brief, authorTop + 20);
+            float authorHeight = Mathf.Max(18, MeasureText(authorName, authorWidth));
+            authorBounds.sizeDelta = new Vector2(authorWidth, authorHeight);
+            authorName.rectTransform.sizeDelta = authorBounds.sizeDelta;
 
-            row.Divider = DesktopUi.Box(row.Header, "DeadlineDivider", InnerWidth - 86, 6, 1, 48);
-            ui.Panel(row.Divider, Palette.Line);
-            ui.Label(row.Header, "Deadline", Shift.Clock(row.Order.Deadline), new Rect(InnerWidth - 82, 6, 55, 20),
+            float headerHeight = Mathf.Max(58, authorTop + authorHeight + 8);
+            SetHeight(row.Header, headerHeight);
+            ui.Panel(DesktopUi.Box(row.Header, "DeadlineDivider", InnerWidth - 86, 6, 1, headerHeight - 12), Palette.Line);
+            row.Deadline = ui.Label(row.Header, "Deadline", "", new Rect(InnerWidth - 82, 6, 55, 20),
                 14, Palette.Ink, true, TextAlignmentOptions.MidlineRight);
             row.Status = ui.Label(row.Header, "Status", "", new Rect(InnerWidth - 82, 27, 73, 20),
                 12, Palette.Muted, alignment: TextAlignmentOptions.MidlineRight);
@@ -235,57 +271,18 @@ namespace NewYearHustle
             return row;
         }
 
-        private static RectTransform BuildTags(DesktopUi ui, RectTransform header, OrderBrief brief, float top)
-        {
-            const int padding = 6;
-            var tags = DesktopUi.Box(header, "Tags", TextLeft, top, TitleWidth, 0);
-            for (int i = 0; i < brief.HintCount; i++)
-            {
-                var tag = DesktopUi.Box(tags, "Tag", 0, 0, TitleWidth, 20);
-                ui.Panel(tag, TagColors[i % TagColors.Length]);
-                var label = ui.Label(tag, "Caption", brief.HintCaptionAt(i), new Rect(padding, 2, TitleWidth - 2 * padding, 16),
-                    13, Palette.Ink, alignment: TextAlignmentOptions.MidlineLeft);
-                label.textWrappingMode = TextWrappingModes.Normal;
-                float width = Mathf.Min(TitleWidth, Mathf.Ceil(label.GetPreferredValues(label.text).x) + 2 * padding + 1);
-                float height = Mathf.Max(20, MeasureText(label, width - 2 * padding) + 4);
-                tag.sizeDelta = new Vector2(width, height);
-                label.rectTransform.sizeDelta = new Vector2(width - 2 * padding, height - 4);
-                tag.gameObject.SetActive(false);
-            }
-            return tags;
-        }
-
-        private static float LayoutTags(RectTransform tags)
-        {
-            float right = 0;
-            float top = 0;
-            float lineHeight = 0;
-            foreach (RectTransform tag in tags)
-            {
-                if (!tag.gameObject.activeSelf)
-                    continue;
-
-                Vector2 size = tag.sizeDelta;
-                if (right > 0 && right + size.x > tags.rect.width)
-                {
-                    right = 0;
-                    top += lineHeight + TagGap;
-                    lineHeight = 0;
-                }
-
-                tag.anchoredPosition = new Vector2(right, -top);
-                right += size.x + TagGap;
-                lineHeight = Mathf.Max(lineHeight, size.y);
-            }
-
-            return top + lineHeight;
-        }
-
         private static void DrawAvatar(DesktopUi ui, RectTransform header, string author, Action showAuthor)
         {
             bool sasha = author == "Саша";
             var avatar = DesktopUi.Box(header, "Avatar", 8, 9, 36, 36);
             ui.Button(avatar, sasha ? Palette.Phenomenon : Palette.Material, showAuthor, out _);
+            if (!sasha && author != "Лена")
+            {
+                ui.Label(avatar, "Initial", author.Substring(0, 1), new Rect(2, 2, 32, 32), 17,
+                    Palette.Pine, true, TextAlignmentOptions.Center);
+                return;
+            }
+
             Color hair = sasha ? Palette.Pine : new Color32(117, 62, 46, 255);
             Color skin = new Color32(241, 192, 154, 255);
             ui.Panel(DesktopUi.Box(avatar, "Hair", 9, 5, 18, sasha ? 16 : 23), hair);
@@ -299,6 +296,15 @@ namespace NewYearHustle
 
         internal void ShowCompleted() => SelectTab(Tab.Completed);
 
+        internal void BeginDay()
+        {
+            selectedTab = Tab.Current;
+            expandedOrder = -1;
+            showingRecipe = false;
+            ScrollTo(0);
+            layoutDirty = true;
+        }
+
         private void SelectTab(Tab tab, string author = null)
         {
             bool changedAuthor = author != null && author != authorFilter;
@@ -309,6 +315,7 @@ namespace NewYearHustle
                 authorFilter = author;
             selectedTab = tab;
             expandedOrder = -1;
+            showingRecipe = false;
             layoutDirty = true;
             ScrollTo(0);
         }
@@ -318,11 +325,58 @@ namespace NewYearHustle
             selectedTab = Tab.Current;
             authorFilter = null;
             expandedOrder = -1;
+            showingRecipe = false;
             foreach (OrderRow row in rows)
+            {
                 row.Brief.Reset();
+                row.ShakeUntil = 0;
+                row.Visual.anchoredPosition = Vector2.zero;
+            }
+
+            deliveryFeedback.gameObject.SetActive(false);
             layoutDirty = true;
             details.gameObject.SetActive(false);
             ScrollTo(0);
+        }
+
+        internal void ShakeOrder(int index)
+        {
+            rows[index].ShakeUntil = Time.time + ShakeDuration;
+        }
+
+        internal void ShowDeliveryFeedback(int index)
+        {
+            Vector3 local = scroll.viewport.InverseTransformPoint(rows[index].Header.position);
+            deliveryTop = Mathf.Clamp(-local.y + 12, 14, scroll.viewport.rect.height - 42);
+            deliveryAt = Time.time;
+            deliveryFeedback.SetAsLastSibling();
+            deliveryFeedback.gameObject.SetActive(true);
+            TickFeedback();
+        }
+
+        internal void TickFeedback()
+        {
+            float now = Time.time;
+            foreach (OrderRow row in rows)
+            {
+                if (row.ShakeUntil <= 0)
+                    continue;
+
+                float remaining = Mathf.Clamp01((row.ShakeUntil - now) / ShakeDuration);
+                float elapsed = 1 - remaining;
+                row.Visual.anchoredPosition = new Vector2(Mathf.Sin(elapsed * Mathf.PI * 7) * 8 * remaining, 0);
+                if (remaining <= 0)
+                    row.ShakeUntil = 0;
+            }
+
+            if (!deliveryFeedback.gameObject.activeSelf)
+                return;
+
+            float progress = Mathf.Clamp01((now - deliveryAt) / DeliveryFeedbackSeconds);
+            deliveryFeedback.anchoredPosition = new Vector2((ViewWidth - 156) / 2f, -(deliveryTop - progress * 10));
+            deliveryAlpha.alpha = Mathf.Min(Mathf.Clamp01(progress * 12), Mathf.Clamp01((1 - progress) * 4));
+            if (progress >= 1)
+                deliveryFeedback.gameObject.SetActive(false);
         }
 
         internal bool TryFindOrder(Shift shift, Vector2 position, out int index)
@@ -347,9 +401,12 @@ namespace NewYearHustle
 
         internal void Render(Shift shift, int selected, int holding)
         {
-            deliveryCount.text = $"Сдано {shift.Delivered} / {rows.Length}";
+            paceGoal.text = $"Цель {Shift.Clock(shift.TargetMinute)}";
+            paceGoal.color = shift.OnPace ? Palette.Muted : Palette.Warning;
+            deliveryCount.text = $"Неделя {shift.Delivered} / {Shift.OrderCount}";
             bool shiftEnded = shift.Phase == ShiftPhase.Won || shift.Phase == ShiftPhase.Lost;
-            lossCondition.SetActive(!shiftEnded);
+            lossCondition.SetActive(!shiftEnded && !shift.CanAdvanceDay);
+            nextDay.SetActive(shift.CanAdvanceDay);
             returnToResults.SetActive(shiftEnded);
             RenderTab(currentTab, selectedTab == Tab.Current);
             RenderTab(completedTab, selectedTab == Tab.Completed);
@@ -368,8 +425,8 @@ namespace NewYearHustle
                 bool visible = selectedTab switch
                 {
                     Tab.Completed => status == OrderStatus.Delivered,
-                    Tab.Author => row.Brief.Author == authorFilter,
-                    _ => status != OrderStatus.Delivered
+                    Tab.Author => row.Brief.Author == authorFilter && (status == OrderStatus.Delivered || shift.IsScheduled(i)),
+                    _ => shift.IsScheduled(i) && status != OrderStatus.Delivered
                 };
                 if (row.Bounds.gameObject.activeSelf != visible)
                 {
@@ -380,22 +437,14 @@ namespace NewYearHustle
                 if (!visible)
                 {
                     if (i == expandedOrder)
+                    {
                         expandedOrder = -1;
+                        showingRecipe = false;
+                    }
                     continue;
                 }
 
                 visibleCount++;
-                for (int tagIndex = 0; tagIndex < row.Brief.HintCount; tagIndex++)
-                {
-                    GameObject tag = row.Tags.GetChild(tagIndex).gameObject;
-                    bool pinned = row.Brief.IsPinned(tagIndex);
-                    if (tag.activeSelf != pinned)
-                    {
-                        tag.SetActive(pinned);
-                        layoutDirty = true;
-                    }
-                }
-
                 bool expanded = i == expandedOrder;
                 row.Toggle.text = expanded ? "-" : "+";
                 RenderStatus(row, shift, i, holding, expanded);
@@ -420,12 +469,36 @@ namespace NewYearHustle
             if (expandedOrder < 0)
                 return;
 
+            Order order = rows[expandedOrder].Order;
             OrderBrief brief = rows[expandedOrder].Brief;
             OrderStatus status = shift.StatusAt(expandedOrder);
             bool completed = status == OrderStatus.Delivered;
-            description.text = completed ? brief.OriginalDescription : brief.Description;
-            description.raycastTarget = !completed;
-            hintGuide.gameObject.SetActive(!completed);
+            bool canSubmit = shift.CanDeliver(expandedOrder);
+            string text;
+            if (status == OrderStatus.Locked)
+            {
+                var prerequisites = order.Prerequisites.Select(Week.IndexOfOrder)
+                    .Where(index => shift.StatusAt(index) != OrderStatus.Delivered)
+                    .Select(index => $"«{Shift.OrderAt(index).Title}»");
+                text = "Сначала сдай заказы\n" + string.Join("\n", prerequisites);
+            }
+            else if (showingRecipe && canSubmit)
+                text = Shift.RecipeGuideFor(order.Product);
+            else
+                text = completed ? brief.OriginalDescription : brief.Description;
+
+            if (description.text != text)
+            {
+                description.text = text;
+                layoutDirty = true;
+            }
+            description.raycastTarget = !completed && status != OrderStatus.Locked && !showingRecipe;
+            bool showHints = description.raycastTarget && brief.HintCount > 0;
+            if (hintGuide.gameObject.activeSelf != showHints)
+            {
+                hintGuide.gameObject.SetActive(showHints);
+                layoutDirty = true;
+            }
             if (delivery.gameObject.activeSelf != completed)
             {
                 delivery.gameObject.SetActive(completed);
@@ -439,20 +512,30 @@ namespace NewYearHustle
                 itemArt.Render(deliveredIcon, item);
             }
 
-            bool canSubmit = shift.CanDeliver(expandedOrder);
             if (submitButton.gameObject.activeSelf != canSubmit)
             {
                 submitButton.gameObject.SetActive(canSubmit);
                 dropHint.gameObject.SetActive(canSubmit);
+                recipeButton.gameObject.SetActive(canSubmit);
                 layoutDirty = true;
             }
+            recipeCaption.text = showingRecipe ? "Текст задачи" : shift.RecipeKnown(expandedOrder) ? "Рецепт"
+                : $"Рецепт · +{Shift.RecipeHintMinutes} мин";
             submitButton.interactable = canSubmit && selected >= 0;
         }
 
         private static void RenderStatus(OrderRow row, Shift shift, int index, int holding, bool expanded)
         {
-            switch (shift.StatusAt(index))
+            OrderStatus status = shift.StatusAt(index);
+            row.Deadline.text = status is OrderStatus.Locked or OrderStatus.Delivered ? $"{row.Order.Day} дек."
+                : Shift.Clock(shift.DeadlineAt(index));
+            switch (status)
             {
+                case OrderStatus.Locked:
+                    row.Face.color = Palette.Empty;
+                    row.Status.color = Palette.Muted;
+                    row.Status.text = "Закрыт";
+                    break;
                 case OrderStatus.Delivered:
                     row.Face.color = Palette.People;
                     row.Status.color = Palette.Ink;
@@ -464,9 +547,9 @@ namespace NewYearHustle
                     row.Status.text = "Просрочено";
                     break;
                 default:
-                    int remaining = row.Order.Deadline - shift.Minute;
+                    int remaining = shift.DeadlineAt(index) - shift.Minute;
                     bool urgent = remaining <= Shift.MergeMinutes;
-                    bool showHint = row.Order.ShowDeliveryHint && shift.Phase == ShiftPhase.Playing
+                    bool showHint = row.Order.Tutorial && shift.Phase == ShiftPhase.Playing
                         && holding >= 0 && shift.ItemAt(holding) == row.Order.Product;
                     row.Face.color = showHint ? Palette.Product : urgent ? Palette.Warm
                         : expanded ? Palette.Empty : Palette.White;
@@ -481,6 +564,7 @@ namespace NewYearHustle
             OrderRow row = rows[index];
             float previousTop = -row.Bounds.anchoredPosition.y - scroll.content.anchoredPosition.y;
             expandedOrder = expandedOrder == index ? -1 : index;
+            showingRecipe = false;
             layoutDirty = true;
             changed();
 
@@ -488,18 +572,24 @@ namespace NewYearHustle
             ScrollTo(-row.Bounds.anchoredPosition.y - Mathf.Clamp(previousTop, 0, spaceAbove));
         }
 
+        private void ToggleRecipe()
+        {
+            if (expandedOrder < 0)
+                return;
+
+            showingRecipe = !showingRecipe;
+            if (showingRecipe)
+                revealRecipe(expandedOrder);
+            else
+                changed();
+        }
+
         private void PinHint(int index)
         {
             if (expandedOrder < 0 || !description.raycastTarget || !rows[expandedOrder].Brief.Pin(index))
                 return;
 
-            OrderRow row = rows[expandedOrder];
-            float previousHeight = row.Header.rect.height;
-            float offset = scroll.content.anchoredPosition.y;
             changed();
-
-            if (offset >= -row.Bounds.anchoredPosition.y + previousHeight)
-                ScrollTo(offset + row.Header.rect.height - previousHeight);
         }
 
         private void LayoutRows()
@@ -510,10 +600,7 @@ namespace NewYearHustle
                 if (!row.Bounds.gameObject.activeSelf)
                     continue;
 
-                float tagsHeight = LayoutTags(row.Tags);
-                float headerHeight = Mathf.Max(58, -row.Tags.anchoredPosition.y + tagsHeight + 6);
-                SetHeight(row.Header, headerHeight);
-                SetHeight(row.Divider, headerHeight - 12);
+                float headerHeight = row.Header.rect.height;
                 float expandedHeight = i == expandedOrder ? LayoutDetails(row, headerHeight) : 0;
                 row.Layout.preferredHeight = headerHeight + expandedHeight + 4;
             }
@@ -526,8 +613,8 @@ namespace NewYearHustle
 
         private float LayoutDetails(OrderRow row, float headerHeight)
         {
-            if (details.parent != row.Bounds)
-                details.SetParent(row.Bounds, false);
+            if (details.parent != row.Visual)
+                details.SetParent(row.Visual, false);
 
             float descriptionTop = delivery.gameObject.activeSelf ? DescriptionTop + delivery.rect.height + 12 : DescriptionTop;
             float descriptionHeight = MeasureText(description, DescriptionWidth);
@@ -543,8 +630,9 @@ namespace NewYearHustle
             {
                 float buttonTop = bottom + 6;
                 ((RectTransform)submitButton.transform).anchoredPosition = new Vector2(12, -buttonTop);
-                dropHint.anchoredPosition = new Vector2(126, -buttonTop);
-                bottom = buttonTop + 32;
+                recipeButton.anchoredPosition = new Vector2(192, -buttonTop);
+                dropHint.anchoredPosition = new Vector2(12, -(buttonTop + 36));
+                bottom = buttonTop + 60;
             }
 
             float height = bottom + 11;
