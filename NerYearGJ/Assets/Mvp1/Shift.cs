@@ -82,6 +82,7 @@ namespace NewYearHustle
         internal const int MergeMinutes = 15;
         internal const int MergeCost = 1;
         internal const int HintMoodCost = 1;
+        internal const int DeliveryMood = 2;
         internal const int BreakMinutes = 25;
         internal const int BreakEnergy = 12;
         internal const int BreakMood = 10;
@@ -376,6 +377,7 @@ namespace NewYearHustle
             statuses[orderIndex] = OrderStatus.Delivered;
             Delivered++;
             DeliveredToday++;
+            Mood = Math.Min(MaxMood, Mood + DeliveryMood);
 
             if (Delivered == OrderCount)
             {
