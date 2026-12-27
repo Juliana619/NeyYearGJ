@@ -237,7 +237,7 @@ namespace NewYearHustle
             {
                 FocusWindow(WindowId.Orders);
                 Refresh();
-            }, SubmitSelectedItem, ReturnToShiftResults, AdvanceDay, order => Apply(() => shift.RevealRecipe(order)));
+            }, SubmitSelectedItem, ReturnToShiftResults, AdvanceDay);
         }
 
         private void BuildPuddle()

@@ -82,7 +82,6 @@ namespace NewYearHustle
         internal const int MergeMinutes = 15;
         internal const int MergeCost = 1;
         internal const int HintMoodCost = 1;
-        internal const int RecipeHintMinutes = 25;
         internal const int BreakMinutes = 25;
         internal const int BreakEnergy = 12;
         internal const int BreakMood = 10;
@@ -103,7 +102,6 @@ namespace NewYearHustle
         private readonly OrderStatus[] statuses = new OrderStatus[OrderCount];
         private readonly int[] deadlines = new int[OrderCount];
         private readonly Item[] deliveredItems = new Item[OrderCount];
-        private readonly bool[] revealedRecipes = new bool[OrderCount];
         private readonly bool[] unlockedIngredients = new bool[Week.Unlocks.Length];
 
         internal Shift(Random random = null)
@@ -270,41 +268,6 @@ namespace NewYearHustle
         {
             var recipe = FindRecipe(product);
             return useSecondIngredient ? recipe.Second : recipe.First;
-        }
-
-        internal bool RecipeKnown(int index) => OrderAt(index).Tutorial || revealedRecipes[index];
-
-        internal string RevealRecipe(int index)
-        {
-            if (!CanDeliver(index))
-                return "Рецепт можно открыть у активной задачи.";
-
-            if (!RecipeKnown(index))
-            {
-                revealedRecipes[index] = true;
-                Advance(RecipeHintMinutes);
-                return $"Открыт полный рецепт · {RecipeHintMinutes} мин.";
-            }
-
-            return "Показан полный рецепт.";
-        }
-
-        internal static string RecipeGuideFor(Item product)
-        {
-            var steps = new List<string>();
-            AddRecipeSteps(product, steps);
-            return string.Join("\n", steps);
-        }
-
-        private static void AddRecipeSteps(Item product, List<string> steps)
-        {
-            var recipe = FindRecipe(product);
-            if (recipe.Product == Item.Empty)
-                return;
-
-            AddRecipeSteps(recipe.First, steps);
-            AddRecipeSteps(recipe.Second, steps);
-            steps.Add($"{Name(recipe.First)} + {Name(recipe.Second)} = {Name(product)}");
         }
 
         private static (Item First, Item Second, Item Product) FindRecipe(Item product) =>

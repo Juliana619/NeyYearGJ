@@ -29,7 +29,6 @@ namespace NewYearHustle
 
         private readonly OrderRow[] rows = new OrderRow[Shift.OrderCount];
         private readonly Action changed;
-        private readonly Action<int> revealRecipe;
         private readonly ItemArt itemArt;
         private readonly UnityEngine.UI.ScrollRect scroll;
         private readonly UnityEngine.UI.Scrollbar scrollbar;
@@ -50,14 +49,11 @@ namespace NewYearHustle
         private readonly RectTransform hintGuide;
         private readonly RectTransform dropHint;
         private readonly UnityEngine.UI.Button submitButton;
-        private readonly RectTransform recipeButton;
-        private readonly TextMeshProUGUI recipeCaption;
         private readonly RectTransform deliveryFeedback;
         private readonly CanvasGroup deliveryAlpha;
         private float deliveryAt;
         private float deliveryTop;
         private int expandedOrder = -1;
-        private bool showingRecipe;
         private Tab selectedTab;
         private string authorFilter;
         private bool layoutDirty = true;
@@ -87,10 +83,9 @@ namespace NewYearHustle
         }
 
         internal NasanaOrders(RectTransform pane, DesktopUi ui, ItemArt itemArt, Action changed, Action<int> submit,
-            Action showResults, Action advanceDay, Action<int> revealRecipe)
+            Action showResults, Action advanceDay)
         {
             this.changed = changed;
-            this.revealRecipe = revealRecipe;
             this.itemArt = itemArt;
             ui.Label(pane, "Heading", "Мои задачи", new Rect(13, 39, 200, 30), 20, Palette.Ink, true);
             paceGoal = ui.Label(pane, "PaceGoal", "", new Rect(160, 42, 114, 25), 13, Palette.Muted,
@@ -175,11 +170,6 @@ namespace NewYearHustle
                 Palette.Ink, true, TextAlignmentOptions.Center);
             dropHint = ui.Label(details, "DropHint", "Можно перетащить предмет на карточку.",
                 new Rect(12, 0, DescriptionWidth, 24), 14, Palette.Muted).rectTransform;
-            recipeButton = DesktopUi.Box(details, "Recipe", 192, 0, 168, 32);
-            ui.Button(recipeButton, Palette.Material, ToggleRecipe, out _);
-            recipeCaption = ui.Label(recipeButton, "Caption", "", new Rect(4, 2, 160, 28), 14,
-                Palette.Ink, true, TextAlignmentOptions.Center);
-            details.gameObject.SetActive(false);
 
             deliveryFeedback = DesktopUi.Box(viewport, "DeliveryFeedback", 0, 0, 156, 37);
             ui.Frame(deliveryFeedback, Palette.People);
@@ -354,7 +344,7 @@ namespace NewYearHustle
         {
             selectedTab = Tab.Current;
             expandedOrder = -1;
-            showingRecipe = false;
+
             ScrollTo(0);
             layoutDirty = true;
         }
@@ -369,7 +359,7 @@ namespace NewYearHustle
                 authorFilter = author;
             selectedTab = tab;
             expandedOrder = -1;
-            showingRecipe = false;
+
             layoutDirty = true;
             ScrollTo(0);
         }
@@ -379,7 +369,7 @@ namespace NewYearHustle
             selectedTab = Tab.Current;
             authorFilter = null;
             expandedOrder = -1;
-            showingRecipe = false;
+
             foreach (OrderRow row in rows)
             {
                 row.Brief.Reset();
@@ -495,7 +485,7 @@ namespace NewYearHustle
                     if (i == expandedOrder)
                     {
                         expandedOrder = -1;
-                        showingRecipe = false;
+
                     }
                     continue;
                 }
@@ -525,21 +515,18 @@ namespace NewYearHustle
             if (expandedOrder < 0)
                 return;
 
-            Order order = rows[expandedOrder].Order;
             OrderBrief brief = rows[expandedOrder].Brief;
             OrderStatus status = shift.StatusAt(expandedOrder);
             bool completed = status == OrderStatus.Delivered;
             bool canSubmit = shift.CanDeliver(expandedOrder);
-            string text = showingRecipe && canSubmit
-                ? Shift.RecipeGuideFor(order.Product)
-                : completed ? brief.OriginalDescription : brief.Description;
+            string text = completed ? brief.OriginalDescription : brief.Description;
 
             if (description.text != text)
             {
                 description.text = text;
                 layoutDirty = true;
             }
-            description.raycastTarget = canSubmit && !showingRecipe;
+            description.raycastTarget = canSubmit;
             bool showHints = description.raycastTarget && brief.HintCount > 0;
             if (hintGuide.gameObject.activeSelf != showHints)
             {
@@ -563,11 +550,8 @@ namespace NewYearHustle
             {
                 submitButton.gameObject.SetActive(canSubmit);
                 dropHint.gameObject.SetActive(canSubmit);
-                recipeButton.gameObject.SetActive(canSubmit);
                 layoutDirty = true;
             }
-            recipeCaption.text = showingRecipe ? "Текст задачи" : shift.RecipeKnown(expandedOrder) ? "Рецепт"
-                : $"Рецепт · +{Shift.RecipeHintMinutes} мин";
             submitButton.interactable = canSubmit && selected >= 0;
         }
 
@@ -606,24 +590,12 @@ namespace NewYearHustle
             OrderRow row = rows[index];
             float previousTop = -row.Bounds.anchoredPosition.y - scroll.content.anchoredPosition.y;
             expandedOrder = expandedOrder == index ? -1 : index;
-            showingRecipe = false;
+
             layoutDirty = true;
             changed();
 
             float spaceAbove = Mathf.Max(0, scroll.viewport.rect.height - row.Header.rect.height - 100);
             ScrollTo(-row.Bounds.anchoredPosition.y - Mathf.Clamp(previousTop, 0, spaceAbove));
-        }
-
-        private void ToggleRecipe()
-        {
-            if (expandedOrder < 0)
-                return;
-
-            showingRecipe = !showingRecipe;
-            if (showingRecipe)
-                revealRecipe(expandedOrder);
-            else
-                changed();
         }
 
         private void PinHint(int index)
@@ -676,7 +648,6 @@ namespace NewYearHustle
             {
                 float buttonTop = bottom + 6;
                 ((RectTransform)submitButton.transform).anchoredPosition = new Vector2(12, -buttonTop);
-                recipeButton.anchoredPosition = new Vector2(192, -buttonTop);
                 dropHint.anchoredPosition = new Vector2(12, -(buttonTop + 36));
                 bottom = buttonTop + 60;
             }
