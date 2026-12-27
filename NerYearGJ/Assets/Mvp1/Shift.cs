@@ -98,6 +98,7 @@ namespace NewYearHustle
         private static readonly int[] BaseDeadlines = BuildDeadlines();
 
         private readonly Item[] board = new Item[SlotCount];
+        private readonly HashSet<Item> discovered = new();
         private readonly List<Item>[] supplies = new List<Item>[GeneratorCount];
         private readonly List<Item>[] supplyBags = new List<Item>[GeneratorCount];
         private readonly Random random;
@@ -112,6 +113,7 @@ namespace NewYearHustle
             for (int i = 0; i < supplies.Length; i++)
             {
                 supplies[i] = new List<Item>(Week.StartingSupplies[i]);
+                discovered.UnionWith(supplies[i]);
                 supplyBags[i] = new List<Item>();
             }
 
@@ -140,6 +142,7 @@ namespace NewYearHustle
         internal int DeadlineAt(int index) => deadlines[index];
         internal Item DeliveredItemAt(int index) => deliveredItems[index];
         internal Item ItemAt(int index) => board[index];
+        internal bool HasDiscovered(Item item) => discovered.Contains(item);
 
         internal bool CanDeliver(int index) =>
             Phase == ShiftPhase.Playing && statuses[index] is OrderStatus.Open or OrderStatus.Overdue;
@@ -259,6 +262,7 @@ namespace NewYearHustle
 
             int generator = (int)unlock.Generator;
             supplies[generator].Add(unlock.Item);
+            discovered.Add(unlock.Item);
             if (supplyBags[generator].Count > 0)
                 supplyBags[generator].Add(unlock.Item);
             unlockedIngredients[index] = true;
@@ -271,7 +275,7 @@ namespace NewYearHustle
             return useSecondIngredient ? recipe.Second : recipe.First;
         }
 
-        private static (Item First, Item Second, Item Product) FindRecipe(Item product) =>
+        internal static (Item First, Item Second, Item Product) FindRecipe(Item product) =>
             Array.Find(Week.Recipes, recipe => recipe.Product == product);
 
         internal string Draw(Generator generator)
@@ -355,6 +359,7 @@ namespace NewYearHustle
             move = BoardMove.Merged;
             board[from] = Item.Empty;
             board[to] = product;
+            discovered.Add(product);
             Occupied--;
             Advance(MergeMinutes);
             return $"Готово — {Name(product)}. Мерж занял {MergeMinutes} мин.";

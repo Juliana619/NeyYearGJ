@@ -55,6 +55,8 @@ namespace NewYearHustle
         private UnityEngine.UI.Image ghostIcon;
         private float cellSize;
         private DesktopWindow generatorHelp;
+        private DesktopWindow catalogWindow;
+        private ItemCatalog catalog;
         private Item[][] generatorItems;
         private HelpTile[] helpTiles;
         private TextMeshProUGUI helpCaption;
@@ -102,6 +104,7 @@ namespace NewYearHustle
             BuildPuddle();
             BuildPictureFolder();
             BuildGeneratorHelp();
+            BuildCatalog();
             BuildFeedback();
             BuildGhost();
             BuildTooltip();
@@ -234,6 +237,10 @@ namespace NewYearHustle
             ui.Label(trash, "Caption", "Корзина", new Rect(8, 3, 120, 28), 16, Palette.Ink, true,
                 TextAlignmentOptions.Center);
             trashArrow = new GuideArrow(trash, ui, "TrashArrow");
+            var ideas = DesktopUi.Box(board, "MyIdeas", 164, WorkHeight - 44, 168, 34);
+            ui.Button(ideas, Palette.People, OpenCatalog, out _);
+            ui.Label(ideas, "Caption", "Мои придумки", new Rect(8, 3, 152, 28), 16, Palette.Ink, true,
+                TextAlignmentOptions.Center);
             mergeCost = ui.Label(board, "MergeCost", "", new Rect(408, WorkHeight - 44, 390, 34),
                 14, Palette.Muted, alignment: TextAlignmentOptions.MidlineRight);
         }
@@ -285,6 +292,36 @@ namespace NewYearHustle
             FocusWindow(WindowId.Pictures);
             DesktopUi.SetPicture(wallpaper, pictures.Wallpaper);
             pictureFolder.Refresh();
+        }
+
+        private void BuildCatalog()
+        {
+            catalogWindow = new DesktopWindow(workspace, ui, "Мои придумки", new Rect(260, 100, 588, 427),
+                FocusCatalog, CloseCatalog);
+            catalog = new ItemCatalog(catalogWindow.Content, ui, itemArt, GeneratorNames);
+            catalogWindow.SetState(WindowState.Closed);
+        }
+
+        private void OpenCatalog()
+        {
+            CloseGeneratorHelp();
+            catalogWindow.SetState(WindowState.Open);
+            catalog.Render(shift);
+            FocusCatalog();
+        }
+
+        private void CloseCatalog()
+        {
+            catalogWindow.SetState(WindowState.Closed);
+            if (WindowIsOpen(WindowId.Board))
+                FocusWindow(WindowId.Board);
+        }
+
+        private void FocusCatalog()
+        {
+            ClearTooltip();
+            catalogWindow.Bounds.SetAsLastSibling();
+            catalogWindow.SetFocused(true);
         }
 
         private void BuildGeneratorHelp()
@@ -628,6 +665,7 @@ namespace NewYearHustle
         private void ResetWindows()
         {
             generatorHelp.Reset(WindowState.Closed);
+            catalogWindow.Reset(WindowState.Closed);
             shownItems = Array.Empty<Item>();
             for (int i = 0; i < windows.Length; i++)
             {
@@ -663,6 +701,7 @@ namespace NewYearHustle
         {
             ClearHeldItem();
             generatorHelp.SetState(WindowState.Closed);
+            catalogWindow.SetState(WindowState.Closed);
             shownItems = Array.Empty<Item>();
             taskbar.SetLauncher(false);
             foreach (DesktopWindow window in windows)
@@ -699,6 +738,7 @@ namespace NewYearHustle
                 {
                     ClearHeldItem();
                     generatorHelp.SetState(WindowState.Closed);
+                    catalogWindow.SetState(WindowState.Closed);
                 }
 
                 if (focusedWindow == window)
@@ -935,6 +975,8 @@ namespace NewYearHustle
             }
             if (generatorHelp.IsOpen)
                 RenderPicker();
+            if (catalogWindow.IsOpen)
+                catalog.Render(shift);
 
             for (int i = 0; i < cells.Length; i++)
                 cells[i].Render(shift.ItemAt(i), selected == i, dragSource == i);
