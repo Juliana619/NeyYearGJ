@@ -31,6 +31,7 @@ namespace NewYearHustle
 
         private DesktopUi ui;
         private ItemArt itemArt;
+        private ColleaguePortraits portraits;
         private DesktopTaskbar taskbar;
         private PuddleChat chat;
         private DesktopPictures pictures;
@@ -92,6 +93,7 @@ namespace NewYearHustle
 
             ui = new DesktopUi(font, displayFont, readingFont);
             itemArt = new ItemArt(itemSprites);
+            portraits = new ColleaguePortraits();
             pictures = new DesktopPictures();
             BuildCanvas();
             BuildShortcuts();
@@ -239,7 +241,7 @@ namespace NewYearHustle
         private void BuildOrders()
         {
             RectTransform pane = BuildWindow(WindowId.Orders, new Rect(824, 0, 456, WorkHeight));
-            nasana = new NasanaOrders(pane, ui, itemArt, () =>
+            nasana = new NasanaOrders(pane, ui, itemArt, portraits, () =>
             {
                 FocusWindow(WindowId.Orders);
                 Refresh();
@@ -249,7 +251,7 @@ namespace NewYearHustle
         private void BuildPuddle()
         {
             RectTransform content = BuildWindow(WindowId.Puddle, new Rect(454, 82, 804, 510));
-            chat = new PuddleChat(content, ui, () =>
+            chat = new PuddleChat(content, ui, portraits, () =>
             {
                 FocusWindow(WindowId.Puddle);
                 Refresh();
@@ -992,6 +994,7 @@ namespace NewYearHustle
             audio?.SaveSettings();
             room?.Dispose();
             itemArt?.Dispose();
+            portraits?.Dispose();
         }
     }
 }

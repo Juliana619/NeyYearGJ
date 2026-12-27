@@ -33,7 +33,7 @@ namespace NewYearHustle
         }
 
         internal PuddleMessage(DesktopUi ui, ScrollRect feed, string author, string context, string text,
-            Texture2D portrait = null, Action openProfile = null, bool outgoing = false)
+            PortraitArt portrait = default, Action openProfile = null, bool outgoing = false)
         {
             this.ui = ui;
             RectTransform row = DesktopUi.ListRow(feed, outgoing ? "OwnMessage" : "Message", 0);
@@ -198,12 +198,13 @@ namespace NewYearHustle
                 TextAlignmentOptions.Center);
         }
 
-        internal void Set(string name, Texture2D portrait)
+        internal void Set(string name, PortraitArt portrait)
         {
-            image.texture = portrait;
-            image.enabled = portrait != null;
-            initial.gameObject.SetActive(portrait == null);
-            if (portrait == null)
+            image.texture = portrait.Texture;
+            image.uvRect = portrait.Uv;
+            image.enabled = portrait.Texture != null;
+            initial.gameObject.SetActive(!image.enabled);
+            if (!image.enabled)
                 initial.text = name.Substring(0, 1);
         }
     }

@@ -30,6 +30,7 @@ namespace NewYearHustle
         private readonly OrderRow[] rows = new OrderRow[Shift.OrderCount];
         private readonly Action changed;
         private readonly ItemArt itemArt;
+        private readonly ColleaguePortraits portraits;
         private readonly UnityEngine.UI.ScrollRect scroll;
         private readonly UnityEngine.UI.Scrollbar scrollbar;
         private readonly TextMeshProUGUI deliveryCount;
@@ -84,11 +85,13 @@ namespace NewYearHustle
             }
         }
 
-        internal NasanaOrders(RectTransform pane, DesktopUi ui, ItemArt itemArt, Action changed, Action<int> submit,
+        internal NasanaOrders(RectTransform pane, DesktopUi ui, ItemArt itemArt, ColleaguePortraits portraits,
+            Action changed, Action<int> submit,
             Action showResults, Action advanceDay)
         {
             this.changed = changed;
             this.itemArt = itemArt;
+            this.portraits = portraits;
             ui.Label(pane, "Heading", "Мои задачи", new Rect(13, 39, 200, 30), 20, Palette.Ink, true);
             paceGoal = ui.Label(pane, "PaceGoal", "", new Rect(160, 42, 114, 25), 13, Palette.Muted,
                 alignment: TextAlignmentOptions.MidlineRight);
@@ -324,18 +327,18 @@ namespace NewYearHustle
             return top + lineHeight;
         }
 
-        private static void DrawAvatar(DesktopUi ui, RectTransform header, string author, Action showAuthor)
+        private void DrawAvatar(DesktopUi ui, RectTransform header, string author, Action showAuthor)
         {
-            bool sasha = author == "Саша";
-            var avatar = DesktopUi.Box(header, "Avatar", 8, 9, 36, 36);
-            ui.Button(avatar, sasha ? Palette.Phenomenon : Palette.Material, showAuthor, out _);
-            if (!sasha && author != "Лена")
+            if (author != "Саша" && author != "Лена")
             {
-                ui.Label(avatar, "Initial", author.Substring(0, 1), new Rect(2, 2, 32, 32), 17,
-                    Palette.Pine, true, TextAlignmentOptions.Center);
+                var portrait = new PuddlePortrait(ui, header, "Avatar", new Rect(8, 9, 36, 36), showAuthor);
+                portrait.Set(author, portraits.For(author, compact: true));
                 return;
             }
 
+            bool sasha = author == "Саша";
+            var avatar = DesktopUi.Box(header, "Avatar", 8, 9, 36, 36);
+            ui.Button(avatar, sasha ? Palette.Phenomenon : Palette.Material, showAuthor, out _);
             Color hair = sasha ? Palette.Pine : new Color32(117, 62, 46, 255);
             Color skin = new Color32(241, 192, 154, 255);
             ui.Panel(DesktopUi.Box(avatar, "Hair", 9, 5, 18, sasha ? 16 : 23), hair);

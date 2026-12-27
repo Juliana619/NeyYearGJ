@@ -28,7 +28,7 @@ namespace NewYearHustle
             internal string Name { get; }
             internal string Role { get; }
             internal string About { get; }
-            internal Texture2D Portrait { get; }
+            internal PortraitArt Portrait { get; }
             internal readonly List<PuddleMessage> Messages = new();
             internal ContactRow Row;
             internal ScrollRect Feed;
@@ -37,12 +37,12 @@ namespace NewYearHustle
             internal bool GaveHelp;
             internal double BusyUntil;
 
-            internal Colleague(string name, string role, string about, string portrait = null)
+            internal Colleague(string name, string role, string about, PortraitArt portrait)
             {
                 Name = name;
                 Role = role;
                 About = about;
-                Portrait = portrait == null ? null : Resources.Load<Texture2D>("Puddle/" + portrait);
+                Portrait = portrait;
             }
         }
 
@@ -118,6 +118,7 @@ namespace NewYearHustle
         }
 
         private readonly DesktopUi ui;
+        private readonly ColleaguePortraits portraits;
         private readonly Action changed;
         private readonly DesktopPictures pictures;
         private readonly Action<DesktopPicture> pictureSaved;
@@ -148,10 +149,11 @@ namespace NewYearHustle
         private Colleague profile;
         private int arrived;
 
-        internal PuddleChat(RectTransform content, DesktopUi ui, Action changed, DesktopPictures pictures,
+        internal PuddleChat(RectTransform content, DesktopUi ui, ColleaguePortraits portraits, Action changed, DesktopPictures pictures,
             Action<DesktopPicture> pictureSaved)
         {
             this.ui = ui;
+            this.portraits = portraits;
             this.changed = changed;
             this.pictures = pictures;
             this.pictureSaved = pictureSaved;
@@ -298,13 +300,14 @@ namespace NewYearHustle
                 return existing;
 
             var (role, about) = Week.Profile(name);
+            PortraitArt portrait = portraits.For(name);
             Colleague contact = name switch
             {
                 "Лена" => new Colleague(name, "Менеджер проектов",
-                    "Веду заказы и слежу за сроками. Если клиент просит что-то странное, записываю дословно. Так потом легче свериться.", "Lena"),
+                    "Веду заказы и слежу за сроками. Если клиент просит что-то странное, записываю дословно. Так потом легче свериться.", portrait),
                 "Саша" => new Colleague(name, "Менеджер по съёмкам и внешним заказам",
-                    "Организую съёмки и разбираюсь с реквизитом. Если не отвечаю, скорее всего, стою за камерой. Лучше пришли фото.", "Sasha"),
-                _ => new Colleague(name, role, about)
+                    "Организую съёмки и разбираюсь с реквизитом. Если не отвечаю, скорее всего, стою за камерой. Лучше пришли фото.", portrait),
+                _ => new Colleague(name, role, about, portrait)
             };
             colleagues.Add(name, contact);
             return contact;
