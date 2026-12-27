@@ -49,6 +49,8 @@ namespace NewYearHustle
         private readonly TextMeshProUGUI clock;
         private readonly TextMeshProUGUI date;
         private readonly TextMeshProUGUI overdue;
+        private bool blinkingPuddle;
+        private float puddleAlertAt;
 
         internal DesktopTaskbar(RectTransform root, DesktopUi ui, Action<WindowId> selectTab,
             Action<WindowId> openWindow, Action takeBreak, Action minimizeAll)
@@ -296,6 +298,12 @@ namespace NewYearHustle
                 tabLabels[i].color = active ? Palette.White : Palette.Ink;
             }
 
+            bool blink = unread > 0 && !(windows[PuddleIndex].IsOpen && focusedWindow == WindowId.Puddle);
+            if (blink && !blinkingPuddle)
+                puddleAlertAt = Time.unscaledTime;
+            blinkingPuddle = blink;
+            TickNotifications();
+
             puddleBadge.gameObject.SetActive(unread > 0);
             puddleBadge.color = hasCall ? Palette.Warning : Palette.Pine;
             puddleBadgeLabel.text = hasCall ? $"{unread}!" : unread.ToString();
@@ -303,6 +311,15 @@ namespace NewYearHustle
 
             string puddleTitle = unread > 0 ? $"Puddle ({unread})" : "Puddle";
             launcherLabels[PuddleIndex].text = hasCall ? $"{puddleTitle} · звонок" : puddleTitle;
+        }
+
+        internal void TickNotifications()
+        {
+            if (blinkingPuddle)
+            {
+                bool highlight = Mathf.Repeat(Time.unscaledTime - puddleAlertAt, 1) < 0.6f;
+                tabFaces[PuddleIndex].color = highlight ? Palette.Material : Palette.Empty;
+            }
         }
 
         internal void RenderTray(Shift shift)

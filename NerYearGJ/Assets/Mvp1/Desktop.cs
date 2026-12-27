@@ -523,6 +523,7 @@ namespace NewYearHustle
                 return;
 
             chat.UpdateBusy(Time.realtimeSinceStartupAsDouble);
+            taskbar.TickNotifications();
             room.Tick(Time.deltaTime);
             nasana.TickFeedback();
             if (revealResultsAt > 0 && Time.time >= revealResultsAt)
