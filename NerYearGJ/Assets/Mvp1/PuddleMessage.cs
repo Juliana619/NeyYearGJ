@@ -51,12 +51,12 @@ namespace NewYearHustle
                 avatar.Set(author, portrait);
             }
 
-            authorName = ui.Label(surface, "Author", author, new Rect(left, 6, width, 25), 16, Palette.Ink, true);
+            authorName = ui.ReadingLabel(surface, "Author", author, new Rect(left, 6, width, 25), 16, Palette.Ink, true);
             TruncateLine(authorName);
-            contextLabel = ui.Label(surface, "Context", context, new Rect(left, 7, width, 24), 12, Palette.Muted);
+            contextLabel = ui.ReadingLabel(surface, "Context", context, new Rect(left, 7, width, 24), 12, Palette.Muted);
             TruncateLine(contextLabel);
 
-            body = ui.Label(surface, "Body", text, new Rect(left, TextTop, width, 0), 15,
+            body = ui.ReadingLabel(surface, "Body", text, new Rect(left, TextTop, width, 0), 15,
                 Palette.Ink, alignment: TextAlignmentOptions.TopLeft);
             body.textWrappingMode = TextWrappingModes.Normal;
             Layout();
@@ -79,7 +79,7 @@ namespace NewYearHustle
                     int index = i;
                     RectTransform rect = DesktopUi.Box(surface, "Reply" + (index + 1), 0, 0, 0, 0);
                     ui.Button(rect, Palette.Empty, () => onReply?.Invoke(index), out _);
-                    TextMeshProUGUI label = ui.Label(rect, "Caption", "", new Rect(7, 3, 0, 0),
+                    TextMeshProUGUI label = ui.ReadingLabel(rect, "Caption", "", new Rect(7, 3, 0, 0),
                         14, Palette.Ink, alignment: TextAlignmentOptions.Center);
                     label.textWrappingMode = TextWrappingModes.Normal;
                     replies.Add(new ReplyButton { Bounds = rect, Label = label });
@@ -101,13 +101,13 @@ namespace NewYearHustle
             ui.Frame(attachment, Palette.Empty, inset: true);
             var thumbnail = ui.Picture(attachment, "Thumbnail", new Rect(6, 6, 131, 74));
             DesktopUi.SetPicture(thumbnail, picture);
-            TruncateLine(ui.Label(attachment, "Name", picture.Title, new Rect(148, 8, width - 157, 24),
+            TruncateLine(ui.ReadingLabel(attachment, "Name", picture.Title, new Rect(148, 8, width - 157, 24),
                 15, Palette.Ink, true));
 
             const float saveWidth = 183;
             RectTransform button = DesktopUi.Box(attachment, "SavePicture", 148, 42, saveWidth, 34);
             saveButton = ui.Button(button, Palette.People, save, out _);
-            saveCaption = ui.Label(button, "Caption", "", new Rect(4, 2, saveWidth - 8, 30),
+            saveCaption = ui.ReadingLabel(button, "Caption", "", new Rect(4, 2, saveWidth - 8, 30),
                 14, Palette.Ink, alignment: TextAlignmentOptions.Center);
             SetSaved(saved);
             Layout();
@@ -194,7 +194,7 @@ namespace NewYearHustle
 
             var face = new Rect(2, 2, bounds.width - 4, bounds.height - 4);
             image = ui.Picture(frame, "Portrait", face);
-            initial = ui.Label(frame, "Initial", "", face, bounds.height * 0.48f, Palette.Pine, true,
+            initial = ui.ReadingLabel(frame, "Initial", "", face, bounds.height * 0.48f, Palette.Pine, true,
                 TextAlignmentOptions.Center);
         }
 

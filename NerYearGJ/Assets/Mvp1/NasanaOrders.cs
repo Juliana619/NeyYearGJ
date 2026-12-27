@@ -158,7 +158,7 @@ namespace NewYearHustle
             ui.Label(delivery, "Label", "прикрепленный объект", new Rect(54, 6, DescriptionWidth - 64, 17), 13, Palette.Muted);
             deliveredName = ui.Label(delivery, "ItemName", "", new Rect(54, 23, DescriptionWidth - 64, 22), 16, Palette.Ink, true);
 
-            description = ui.Label(details, "Description", "", new Rect(12, DescriptionTop, DescriptionWidth, 0), 16,
+            description = ui.ReadingLabel(details, "Description", "", new Rect(12, DescriptionTop, DescriptionWidth, 0), 16,
                 Palette.Ink, alignment: TextAlignmentOptions.TopLeft);
             description.richText = true;
             description.textWrappingMode = TextWrappingModes.Normal;
@@ -166,7 +166,7 @@ namespace NewYearHustle
             description.gameObject.AddComponent<OrderHintLinks>().Initialize(description, PinHint);
             clientDivider = DesktopUi.Box(details, "ClientDivider", 12, 0, DescriptionWidth, 1);
             ui.Panel(clientDivider, Palette.Line);
-            client = ui.Label(details, "Client", "", new Rect(12, 0, DescriptionWidth, 22), 14, Palette.Muted,
+            client = ui.ReadingLabel(details, "Client", "", new Rect(12, 0, DescriptionWidth, 22), 14, Palette.Muted,
                 alignment: TextAlignmentOptions.TopLeft);
             client.textWrappingMode = TextWrappingModes.Normal;
             clientDivider.gameObject.SetActive(false);

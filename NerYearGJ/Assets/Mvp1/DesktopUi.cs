@@ -43,11 +43,13 @@ namespace NewYearHustle
     {
         private readonly TMP_FontAsset font;
         private readonly TMP_FontAsset displayFont;
+        private readonly TMP_FontAsset readingFont;
 
-        internal DesktopUi(TMP_FontAsset font, TMP_FontAsset displayFont)
+        internal DesktopUi(TMP_FontAsset font, TMP_FontAsset displayFont, TMP_FontAsset readingFont)
         {
             this.font = font;
             this.displayFont = displayFont != null ? displayFont : font;
+            this.readingFont = readingFont != null ? readingFont : font;
         }
 
         internal static RectTransform Box(Transform parent, string name, float x, float y, float width, float height)
@@ -105,6 +107,10 @@ namespace NewYearHustle
         internal TextMeshProUGUI DisplayLabel(Transform parent, string name, string text, Rect bounds, float size,
             Color color, bool bold = false, TextAlignmentOptions alignment = TextAlignmentOptions.MidlineLeft)
             => CreateLabel(displayFont, parent, name, text, bounds, size, color, bold, alignment);
+
+        internal TextMeshProUGUI ReadingLabel(Transform parent, string name, string text, Rect bounds, float size,
+            Color color, bool bold = false, TextAlignmentOptions alignment = TextAlignmentOptions.MidlineLeft)
+            => CreateLabel(readingFont, parent, name, text, bounds, size, color, bold, alignment);
 
         private static TextMeshProUGUI CreateLabel(TMP_FontAsset asset, Transform parent, string name, string text,
             Rect bounds, float size, Color color, bool bold, TextAlignmentOptions alignment)

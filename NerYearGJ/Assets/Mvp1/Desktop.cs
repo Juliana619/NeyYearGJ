@@ -20,6 +20,7 @@ namespace NewYearHustle
 
         [SerializeField] private TMP_FontAsset font;
         [SerializeField] private TMP_FontAsset displayFont;
+        [SerializeField] private TMP_FontAsset readingFont;
         [SerializeField] private ItemSpriteOverride[] itemSprites;
 
         private readonly BoardCell[] cells = new BoardCell[Shift.SlotCount];
@@ -86,7 +87,7 @@ namespace NewYearHustle
             if (font == null)
                 throw new InvalidOperationException("The desktop requires a Cyrillic TMP font asset.");
 
-            ui = new DesktopUi(font, displayFont);
+            ui = new DesktopUi(font, displayFont, readingFont);
             itemArt = new ItemArt(itemSprites);
             pictures = new DesktopPictures();
             BuildCanvas();

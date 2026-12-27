@@ -64,16 +64,16 @@ namespace NewYearHustle
                 ui.Button(Bounds, Palette.Paper, select, out face);
                 var portrait = new PuddlePortrait(ui, Bounds, "Avatar", new Rect(7, 10, 36, 36), profile);
                 portrait.Set(contact.Name, contact.Portrait);
-                PuddleMessage.TruncateLine(ui.Label(Bounds, "Name", contact.Name,
+                PuddleMessage.TruncateLine(ui.ReadingLabel(Bounds, "Name", contact.Name,
                     new Rect(left, 6, width - left - 54, 22), 16, Palette.Ink, true));
-                time = ui.Label(Bounds, "Time", "", new Rect(width - 49, 7, 40, 20), 11, Palette.Muted,
+                time = ui.ReadingLabel(Bounds, "Time", "", new Rect(width - 49, 7, 40, 20), 11, Palette.Muted,
                     alignment: TextAlignmentOptions.Right);
 
                 previewWidth = width - left - 8;
-                preview = ui.Label(Bounds, "Preview", "", new Rect(left, 30, previewWidth, 21), 13, Palette.Muted);
+                preview = ui.ReadingLabel(Bounds, "Preview", "", new Rect(left, 30, previewWidth, 21), 13, Palette.Muted);
                 PuddleMessage.TruncateLine(preview);
                 badge = ui.Panel(DesktopUi.Box(Bounds, "Badge", width - 32, 31, 24, 20), Palette.Pine);
-                badgeLabel = ui.Label(badge.transform, "Count", "", new Rect(0, 0, 24, 20),
+                badgeLabel = ui.ReadingLabel(badge.transform, "Count", "", new Rect(0, 0, 24, 20),
                     12, Palette.White, true, TextAlignmentOptions.Center);
             }
 
@@ -177,7 +177,7 @@ namespace NewYearHustle
             var sidebar = DesktopUi.Box(content, "Sidebar", margin, top, sidebarWidth, bodyHeight);
             var sidebarHeader = DesktopUi.Box(sidebar, "Heading", 0, 0, sidebarWidth, 42);
             ui.Frame(sidebarHeader, Palette.Desktop);
-            ui.Label(sidebarHeader, "Caption", "Личные сообщения", new Rect(11, 4, sidebarWidth - 22, 34),
+            ui.ReadingLabel(sidebarHeader, "Caption", "Личные сообщения", new Rect(11, 4, sidebarWidth - 22, 34),
                 17, Palette.Ink, true);
             ScrollRect contacts = ui.ScrollList(DesktopUi.Box(sidebar, "Contacts", 0, 49, sidebarWidth, bodyHeight - 49));
 
@@ -185,19 +185,19 @@ namespace NewYearHustle
             ui.Frame(header, Palette.PineLight);
             dialogPortrait = new PuddlePortrait(ui, header, "Avatar", new Rect(8, 7, 40, 40),
                 () => OpenProfile(selected));
-            dialogName = ui.Label(header, "Name", "", new Rect(57, 5, dialogWidth - 315, 25), 19, Palette.White, true);
+            dialogName = ui.ReadingLabel(header, "Name", "", new Rect(57, 5, dialogWidth - 315, 25), 19, Palette.White, true);
             PuddleMessage.TruncateLine(dialogName);
-            dialogStatus = ui.Label(header, "Status", "", new Rect(57, 29, dialogWidth - 315, 18),
+            dialogStatus = ui.ReadingLabel(header, "Status", "", new Rect(57, 29, dialogWidth - 315, 18),
                 13, Palette.Empty);
 
             var helpInDialog = DesktopUi.Box(header, "RequestHelp", dialogWidth - 163, 12, 153, 30);
             dialogHelp = ui.Button(helpInDialog, Palette.People, UseDialogAction, out _);
-            dialogActionCaption = ui.Label(helpInDialog, "Caption", "", new Rect(4, 2, 145, 26), 14, Palette.Ink, true,
+            dialogActionCaption = ui.ReadingLabel(helpInDialog, "Caption", "", new Rect(4, 2, 145, 26), 14, Palette.Ink, true,
                 TextAlignmentOptions.Center);
 
             var jump = DesktopUi.Box(header, "Newest", dialogWidth - 257, 12, 86, 30);
             ui.Button(jump, Palette.Empty, JumpToLatest, out _);
-            ui.Label(jump, "Caption", "К новым", new Rect(2, 2, 82, 26), 14, Palette.Ink, true,
+            ui.ReadingLabel(jump, "Caption", "К новым", new Rect(2, 2, 82, 26), 14, Palette.Ink, true,
                 TextAlignmentOptions.Center);
             newestButton = jump.gameObject;
             newestButton.SetActive(false);
@@ -221,7 +221,7 @@ namespace NewYearHustle
                 });
                 contact.Feed.gameObject.SetActive(false);
             }
-            emptyDialog = ui.Label(conversations, "Empty", "Сообщений пока нет",
+            emptyDialog = ui.ReadingLabel(conversations, "Empty", "Сообщений пока нет",
                 new Rect(10, 0, dialogWidth - 34, conversations.rect.height), 16, Palette.Muted,
                 alignment: TextAlignmentOptions.Center).gameObject;
 
@@ -232,24 +232,24 @@ namespace NewYearHustle
             RectTransform card = BuildCard(shade, "Profile", "Профиль");
             profileCard = card.gameObject;
             profilePortrait = new PuddlePortrait(ui, card, "PortraitFrame", new Rect(14, 52, 94, 94));
-            profileName = ui.Label(card, "Name", "", new Rect(121, 51, 251, 29), 22, Palette.Ink, true);
-            profileRole = ui.Label(card, "Role", "", new Rect(121, 83, 251, 40), 15,
+            profileName = ui.ReadingLabel(card, "Name", "", new Rect(121, 51, 251, 29), 22, Palette.Ink, true);
+            profileRole = ui.ReadingLabel(card, "Role", "", new Rect(121, 83, 251, 40), 15,
                 Palette.Ink, alignment: TextAlignmentOptions.TopLeft);
             profileRole.textWrappingMode = TextWrappingModes.Normal;
-            profileStatus = ui.Label(card, "Status", "", new Rect(121, 124, 251, 21), 14, Palette.Muted);
+            profileStatus = ui.ReadingLabel(card, "Status", "", new Rect(121, 124, 251, 21), 14, Palette.Muted);
 
-            ui.Label(card, "AboutHeading", "О себе", new Rect(14, 157, 358, 24), 16, Palette.Pine, true);
-            profileAbout = ui.Label(card, "About", "", new Rect(14, 185, 358, 65), 15,
+            ui.ReadingLabel(card, "AboutHeading", "О себе", new Rect(14, 157, 358, 24), 16, Palette.Pine, true);
+            profileAbout = ui.ReadingLabel(card, "About", "", new Rect(14, 185, 358, 65), 15,
                 Palette.Ink, alignment: TextAlignmentOptions.TopLeft);
             profileAbout.textWrappingMode = TextWrappingModes.Normal;
             var help = DesktopUi.Box(card, "RequestHelp", 14, 254, 192, 34);
             helpButton = ui.Button(help, Palette.People, () => RequestHelp(profile), out _);
-            ui.Label(help, "Caption", "Помоги с задачей", new Rect(4, 2, 184, 30), 15, Palette.Ink, true,
+            ui.ReadingLabel(help, "Caption", "Помоги с задачей", new Rect(4, 2, 184, 30), 15, Palette.Ink, true,
                 TextAlignmentOptions.Center);
 
             RectTransform task = BuildCard(shade, "TaskPicker", "Помощь с задачей");
             taskCard = task.gameObject;
-            ui.Label(task, "Cost", $"Выбери задачу · настроение -{Shift.HintMoodCost}",
+            ui.ReadingLabel(task, "Cost", $"Выбери задачу · настроение -{Shift.HintMoodCost}",
                 new Rect(14, 45, 358, 25), 14, Palette.Muted);
             picker = ui.ScrollList(DesktopUi.Box(task, "Tasks", 14, 75, 358, 170));
             for (int i = 0; i < tasks.Length; i++)
@@ -258,14 +258,14 @@ namespace NewYearHustle
                 OrderBrief brief = briefs[i];
                 RectTransform row = DesktopUi.ListRow(picker, "Task" + (i + 1), 46);
                 ui.Button(row, Palette.Paper, () => GiveHint(index), out _);
-                ui.Label(row, "Title", brief.Title, new Rect(7, 3, 308, 40), 15, Palette.Ink, true)
+                ui.ReadingLabel(row, "Title", brief.Title, new Rect(7, 3, 308, 40), 15, Palette.Ink, true)
                     .textWrappingMode = TextWrappingModes.Normal;
                 tasks[i] = new HelpTask(colleagues[brief.Author], row);
             }
 
             var back = DesktopUi.Box(task, "Back", 14, 254, 126, 34);
             ui.Button(back, Palette.Empty, () => SetTaskPicker(false), out _);
-            ui.Label(back, "Caption", "Назад", new Rect(3, 2, 120, 30), 15, Palette.Ink, true,
+            ui.ReadingLabel(back, "Caption", "Назад", new Rect(3, 2, 120, 30), 15, Palette.Ink, true,
                 TextAlignmentOptions.Center);
             overlay.SetActive(false);
             taskCard.SetActive(false);
@@ -287,7 +287,7 @@ namespace NewYearHustle
                 CloseProfile();
                 changed();
             }, out _);
-            ui.Label(button, "Caption", "×", new Rect(1, 0, 24, 24), 16, Palette.Ink, true,
+            ui.ReadingLabel(button, "Caption", "×", new Rect(1, 0, 24, 24), 16, Palette.Ink, true,
                 TextAlignmentOptions.Center);
             return card;
         }

@@ -312,6 +312,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::NewYearHustle.Desktop
   font: {fileID: 11400000, guid: df3accae60a2a5d40b6524694a8da0dd, type: 2}
   displayFont: {fileID: 11400000, guid: 0cf17d44c5f67a34b816ee354cde49be, type: 2}
+  readingFont: {fileID: 11400000, guid: fc01c57df7e1801479114965cd186eb3, type: 2}
 --- !u!4 &2106644060
 Transform:
   m_ObjectHideFlags: 0
