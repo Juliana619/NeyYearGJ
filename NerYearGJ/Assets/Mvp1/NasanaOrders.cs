@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using TMPro;
 using UnityEngine;
 
@@ -477,11 +476,13 @@ namespace NewYearHustle
             {
                 OrderRow row = rows[i];
                 OrderStatus status = shift.StatusAt(i);
+                bool current = shift.IsScheduled(i) && status is OrderStatus.Open or OrderStatus.Overdue;
+                bool completed = status == OrderStatus.Delivered;
                 bool visible = selectedTab switch
                 {
-                    Tab.Completed => status == OrderStatus.Delivered,
-                    Tab.Author => row.Brief.Author == authorFilter && (status == OrderStatus.Delivered || shift.IsScheduled(i)),
-                    _ => shift.IsScheduled(i) && status != OrderStatus.Delivered
+                    Tab.Completed => completed,
+                    Tab.Author => row.Brief.Author == authorFilter && (completed || current),
+                    _ => current
                 };
                 if (row.Bounds.gameObject.activeSelf != visible)
                 {
@@ -529,25 +530,16 @@ namespace NewYearHustle
             OrderStatus status = shift.StatusAt(expandedOrder);
             bool completed = status == OrderStatus.Delivered;
             bool canSubmit = shift.CanDeliver(expandedOrder);
-            string text;
-            if (status == OrderStatus.Locked)
-            {
-                var prerequisites = order.Prerequisites.Select(Week.IndexOfOrder)
-                    .Where(index => shift.StatusAt(index) != OrderStatus.Delivered)
-                    .Select(index => $"«{Shift.OrderAt(index).Title}»");
-                text = "Сначала сдай заказы\n" + string.Join("\n", prerequisites);
-            }
-            else if (showingRecipe && canSubmit)
-                text = Shift.RecipeGuideFor(order.Product);
-            else
-                text = completed ? brief.OriginalDescription : brief.Description;
+            string text = showingRecipe && canSubmit
+                ? Shift.RecipeGuideFor(order.Product)
+                : completed ? brief.OriginalDescription : brief.Description;
 
             if (description.text != text)
             {
                 description.text = text;
                 layoutDirty = true;
             }
-            description.raycastTarget = !completed && status != OrderStatus.Locked && !showingRecipe;
+            description.raycastTarget = canSubmit && !showingRecipe;
             bool showHints = description.raycastTarget && brief.HintCount > 0;
             if (hintGuide.gameObject.activeSelf != showHints)
             {
@@ -582,15 +574,10 @@ namespace NewYearHustle
         private static void RenderStatus(OrderRow row, Shift shift, int index, int holding, bool expanded)
         {
             OrderStatus status = shift.StatusAt(index);
-            row.Deadline.text = status is OrderStatus.Locked or OrderStatus.Delivered ? $"{row.Order.Day} дек."
+            row.Deadline.text = status == OrderStatus.Delivered ? $"{row.Order.Day} дек."
                 : Shift.Clock(shift.DeadlineAt(index));
             switch (status)
             {
-                case OrderStatus.Locked:
-                    row.Face.color = Palette.Empty;
-                    row.Status.color = Palette.Muted;
-                    row.Status.text = "Закрыт";
-                    break;
                 case OrderStatus.Delivered:
                     row.Face.color = Palette.People;
                     row.Status.color = Palette.Ink;
