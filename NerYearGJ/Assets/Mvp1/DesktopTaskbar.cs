@@ -250,6 +250,8 @@ namespace NewYearHustle
             startFace.color = open ? Palette.Material : Palette.People;
         }
 
+        internal RectTransform TabBounds(WindowId window) => tabs[(int)window];
+
         internal void RenderTabs(DesktopWindow[] windows, WindowId focusedWindow, int unread, bool hasCall)
         {
             bool puddleNotification = unread > 0 || hasCall;

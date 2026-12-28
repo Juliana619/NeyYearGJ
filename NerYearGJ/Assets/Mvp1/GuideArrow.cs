@@ -5,7 +5,7 @@ namespace NewYearHustle
     internal sealed class GuideArrow
     {
         internal const float Width = 36;
-        private const float Height = 40;
+        internal const float Height = 40;
         private readonly RectTransform bounds;
         private Vector2 origin;
 

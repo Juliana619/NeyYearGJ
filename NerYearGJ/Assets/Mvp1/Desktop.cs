@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 
 namespace NewYearHustle
 {
-    public sealed class Desktop : MonoBehaviour
+    public sealed partial class Desktop : MonoBehaviour
     {
         private const int Width = 1280;
         private const int Height = 720;
@@ -28,6 +28,7 @@ namespace NewYearHustle
         private readonly TextMeshProUGUI[] supplyNames = new TextMeshProUGUI[Shift.GeneratorCount];
         private readonly UnityEngine.UI.Button[] supplyButtons = new UnityEngine.UI.Button[Shift.GeneratorCount];
         private readonly DesktopWindow[] windows = new DesktopWindow[DesktopTaskbar.ProgramCount];
+        private readonly RectTransform[] shortcuts = new RectTransform[DesktopTaskbar.ProgramCount];
 
         private DesktopUi ui;
         private ItemArt itemArt;
@@ -120,6 +121,7 @@ namespace NewYearHustle
             audio = new GameAudio(transform);
             BuildMusicPlayer();
             menu = new GameMenu(root, ui, audio, StartShift, LeaveShift, QuitGame);
+            BuildWorkTutorial();
             ResetWindows();
             Refresh();
         }
@@ -160,6 +162,7 @@ namespace NewYearHustle
                 string title = DesktopTaskbar.TitleFor(window);
                 var shortcut = DesktopUi.Box(desktop, $"{title}Shortcut", left + i * (shortcutWidth + gap),
                     24, shortcutWidth, shortcutHeight);
+                shortcuts[i] = shortcut;
                 var button = ui.Button(shortcut, Color.white, () => ChangeWindow(window, WindowState.Open),
                     out var hit, bevel: false);
                 hit.canvasRenderer.cullTransparentMesh = false;
@@ -461,6 +464,7 @@ namespace NewYearHustle
 
         private void LeaveShift()
         {
+            ClearWorkTutorial();
             room.Close();
             ClearHeldItem();
             ClearTooltip();
@@ -502,15 +506,20 @@ namespace NewYearHustle
         private void SkipIntro()
         {
             shift.SkipRoomIntro();
-            CloseRoom();
+            room.Close();
+            ClearTooltip();
+            ResetWindows();
             RefreshWithChat("Открой Nasana, чтобы увидеть заказы.");
         }
 
         private void CloseRoom()
         {
+            bool startingWork = room.FinishingIntro;
             room.Close();
             ClearTooltip();
             Refresh();
+            if (startingWork)
+                BeginWorkTutorial();
         }
 
         private string DoRoomAction(RoomAction action)
@@ -591,6 +600,7 @@ namespace NewYearHustle
             speech.Tick();
             trashArrow.Tick();
             room.Tick(Time.deltaTime);
+            TickWorkTutorial();
             nasana.TickFeedback();
             if (revealResultsAt > 0 && Time.time >= revealResultsAt)
             {
@@ -650,7 +660,7 @@ namespace NewYearHustle
             nasana.Reset();
             ClearHeldItem();
             chat.Reset();
-            ResetWindows();
+            ResetWindows(forTutorial: true);
             chat.RememberDayStart();
             shift.PrepareRoomIntro();
             room.Open(shift, tutorial: true);
@@ -705,8 +715,10 @@ namespace NewYearHustle
             RenderOverlay();
         }
 
-        private void ResetWindows()
+        private void ResetWindows(bool forTutorial = false)
         {
+            ClearWorkTutorial();
+            SetDoskaInstalled(!forTutorial);
             generatorHelp.Reset(WindowState.Closed);
             catalogWindow.Reset(WindowState.Closed);
             shownItems = Array.Empty<Item>();
@@ -718,10 +730,11 @@ namespace NewYearHustle
                     WindowId.Pictures or WindowId.Player => WindowState.Closed,
                     _ => WindowState.Minimized
                 };
-                windows[i].Reset(startingState);
+                windows[i].Reset(forTutorial ? WindowState.Closed : startingState);
             }
             taskbar.SetLauncher(false);
-            FocusWindow(WindowId.Board);
+            if (!forTutorial)
+                FocusWindow(WindowId.Board);
         }
 
         private bool WindowIsOpen(WindowId window) => windows[(int)window].IsOpen;
@@ -772,6 +785,8 @@ namespace NewYearHustle
 
         private void ChangeWindow(WindowId window, WindowState state)
         {
+            if (window == WindowId.Board && !doskaInstalled)
+                return;
             if (chat.WaitingForBossReply && (window != WindowId.Puddle || state != WindowState.Open))
                 return;
 
@@ -803,6 +818,8 @@ namespace NewYearHustle
             if (state == WindowState.Closed)
                 feedback.text = $"Открой {DesktopTaskbar.TitleFor(window)} с рабочего стола или через меню «Пуск».";
             Refresh();
+            if (state == WindowState.Open)
+                OnTutorialWindowOpened(window);
         }
 
         private void SelectFrontmostWindow()

@@ -136,6 +136,7 @@ namespace NewYearHustle
 
         internal bool IsOpen => root.gameObject.activeSelf;
         internal bool AwaitingWorkMessage => intro is IntroStep.Breakfast or IntroStep.Cat;
+        internal bool FinishingIntro => intro == IntroStep.Computer;
 
         internal RoomView(RectTransform desktop, DesktopUi ui, Func<RoomAction, string> apply,
             Action returnToDesktop, Action pauseGame, Action workMessage, Action skipIntro)
