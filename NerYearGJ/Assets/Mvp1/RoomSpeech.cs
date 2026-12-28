@@ -14,11 +14,14 @@ namespace NewYearHustle
         private readonly RectTransform fill;
         private readonly RectTransform tail;
         private readonly TextMeshProUGUI caption;
-        private float hideAt;
+        private readonly RectTransform dismiss;
 
         internal RoomSpeech(RectTransform hud, DesktopUi ui)
         {
             this.hud = hud;
+            dismiss = DesktopUi.Box(hud, "DismissRoomSpeech", 0, 0, hud.rect.width, hud.rect.height);
+            ui.Button(dismiss, Color.clear, Hide, out var hit, bevel: false);
+            hit.canvasRenderer.cullTransparentMesh = false;
             bounds = DesktopUi.Box(hud, "RoomSpeech", 0, 0, 0, 0);
             ui.Panel(bounds, Color.white);
             fill = DesktopUi.Box(bounds, "Fill", 0, 0, 0, 0);
@@ -36,7 +39,9 @@ namespace NewYearHustle
             Hide();
         }
 
-        internal void Show(string message, Vector2 face, float seconds)
+        internal bool IsVisible => bounds.gameObject.activeSelf;
+
+        internal void Show(string message, Vector2 face)
         {
             caption.text = message;
             const float padding = 15;
@@ -46,23 +51,18 @@ namespace NewYearHustle
             bounds.sizeDelta = new Vector2(width, height);
             DesktopUi.Place(fill, new Rect(Outline, Outline, width - 2 * Outline, height - 2 * Outline));
             DesktopUi.Place(caption.rectTransform, new Rect(padding, 10, textWidth, height - 20));
-            hideAt = seconds > 0 ? Time.unscaledTime + seconds : float.PositiveInfinity;
+            dismiss.SetAsLastSibling();
+            dismiss.gameObject.SetActive(true);
             bounds.SetAsLastSibling();
             bounds.gameObject.SetActive(true);
             Follow(face);
         }
 
-        internal void Tick(Vector2 face)
+        internal void Hide()
         {
-            if (!bounds.gameObject.activeSelf)
-                return;
-            if (Time.unscaledTime >= hideAt)
-                Hide();
-            else
-                Follow(face);
+            bounds.gameObject.SetActive(false);
+            dismiss.gameObject.SetActive(false);
         }
-
-        internal void Hide() => bounds.gameObject.SetActive(false);
 
         private void Follow(Vector2 face)
         {

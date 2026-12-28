@@ -389,9 +389,9 @@ namespace NewYearHustle
                 -shape.anchoredPosition.y * artScale.y - 44));
 
             if (step == IntroStep.Breakfast)
-                Speak("Надо бы позавтракать", 0);
+                Speak("Надо бы позавтракать");
             else if (step == IntroStep.Cat)
-                Speak("Чтобы не впасть в депрессию, мне нужно погладить кота", 0);
+                Speak("Чтобы не впасть в депрессию, мне нужно погладить кота");
         }
 
         private Vector2 FaceInHud()
@@ -403,7 +403,12 @@ namespace NewYearHustle
             return new Vector2(inHud.x, -inHud.y);
         }
 
-        private void Speak(string message, float seconds = 4) => speech.Show(message, FaceInHud(), seconds);
+        private void Speak(string message)
+        {
+            ClearObjectFocus();
+            speech.Show(message, FaceInHud());
+            skipIntroButton.transform.SetAsLastSibling();
+        }
 
         private bool CheckIntroAction(RoomAction action)
         {
@@ -473,9 +478,11 @@ namespace NewYearHustle
                 return;
 
             clock += seconds;
-            speech.Tick(FaceInHud());
             introArrow.Tick();
             AnimateMonitor();
+            if (speech.IsVisible)
+                return;
+
             if (doing.HasValue)
             {
                 actionTime += seconds;
@@ -564,7 +571,7 @@ namespace NewYearHustle
 
         private void Select(Prop prop)
         {
-            if (!IsOpen || doing.HasValue || shift.Phase != ShiftPhase.Playing)
+            if (!IsOpen || doing.HasValue || speech.IsVisible || shift.Phase != ShiftPhase.Playing)
                 return;
 
             if (!CheckIntroAction(prop.Action))
