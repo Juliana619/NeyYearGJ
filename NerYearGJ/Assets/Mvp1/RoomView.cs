@@ -517,6 +517,8 @@ namespace NewYearHustle
                 DisplayWalking(Vector2.zero, seconds);
             }
 
+            if (speech.IsVisible)
+                speech.Follow(FaceInHud());
             if (doing.HasValue || destination?.Action == RoomAction.Computer)
                 return;
 
