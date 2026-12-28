@@ -24,7 +24,7 @@ namespace NewYearHustle
         private static readonly (int Day, int Minute, string Author, string Subject, string Message, string[] Replies,
             bool Call, DesktopPicture Picture)[] Agenda =
         {
-            (25, 9 * 60, "Лена", "Старт смены",
+            (25, 9 * 60 + 25, "Лена", "Старт смены",
                 "Привет! Тебя с сегодняшнего дня временно переводят на помощь к нам в отдел. " +
                 "У нас перед новым годом как обычно аврал. Работа не сложная, я думаю ты справишься, " +
                 "фантазия ведь хорошая? Скачай DOSka по ссылке:",
