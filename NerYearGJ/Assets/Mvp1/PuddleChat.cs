@@ -10,6 +10,7 @@ namespace NewYearHustle
     {
         private const double BusySeconds = 60;
         private const string BossName = "Начальник";
+        private const string DoskaDownloadUrl = "https://doska.invalid/install";
         private static readonly (string Message, string Reply)[] BossWarnings =
         {
             ("Ты просрочила задачу! На тебя вообще можно положиться? Еще раз такое повторится и я буду очень-очень зол!",
@@ -23,8 +24,11 @@ namespace NewYearHustle
         private static readonly (int Day, int Minute, string Author, string Subject, string Message, string[] Replies,
             bool Call, DesktopPicture Picture)[] Agenda =
         {
-            (25, 9 * 60, "Лена", "Старт смены", "Привет! Витрину снимают сегодня. Напиши, что берёшь в работу первым.",
-                new[] { "Начну со снеговика.", "Сначала проверю сроки." }, false, null),
+            (25, 9 * 60, "Лена", "Старт смены",
+                "Привет, тебя с сегодняшнего дня временно переводят на помощь в другой отдел. " +
+                "У нас перед новым годом как обычно аврал. Работа не сложная, я думаю ты справишься, " +
+                "фантазия ведь хорошая? Скачай DOSka по ссылке:",
+                Array.Empty<string>(), false, null),
             (26, 9 * 60 + 35, "Саша", "Фото витрины", "Фотограф уже пришёл. У фонарика пламя должно быть хорошо видно сквозь стекло.",
                 new[] { "Отмечу в задаче.", "Покажу на пробном кадре." }, false, DesktopPicture.ShopWindow),
             (26, 10 * 60 + 15, "Лена", "Звонок", "Ты на связи? Фотографу нужен ориентир, когда мы покажем свечу.",
@@ -140,6 +144,7 @@ namespace NewYearHustle
         private readonly Action changed;
         private readonly DesktopPictures pictures;
         private readonly Action<DesktopPicture> pictureSaved;
+        private readonly Action downloadDoska;
         private readonly Dictionary<string, Colleague> colleagues = new();
         private readonly Post[] posts = new Post[Agenda.Length];
         private readonly bool[] ingredientNotices = new bool[Week.Unlocks.Length];
@@ -221,13 +226,14 @@ namespace NewYearHustle
         }
 
         internal PuddleChat(RectTransform content, DesktopUi ui, ColleaguePortraits portraits, Action changed, DesktopPictures pictures,
-            Action<DesktopPicture> pictureSaved)
+            Action<DesktopPicture> pictureSaved, Action downloadDoska)
         {
             this.ui = ui;
             this.portraits = portraits;
             this.changed = changed;
             this.pictures = pictures;
             this.pictureSaved = pictureSaved;
+            this.downloadDoska = downloadDoska;
 
             foreach (var entry in Agenda)
                 GetColleague(entry.Author);
@@ -490,6 +496,8 @@ namespace NewYearHustle
             SelectConversation(dayStart.Selected);
         }
 
+        internal RectTransform DoskaDownloadBounds => posts[0]?.View.LinkBounds;
+
         internal bool Advance(Shift currentShift)
         {
             shift = currentShift;
@@ -511,6 +519,8 @@ namespace NewYearHustle
                 posts[index] = new Post { Contact = contact, View = message, Ringing = entry.Call };
                 contact.Unread++;
                 message.SetReplies(entry.Call ? CallButtons : entry.Replies, option => Choose(index, option));
+                if (index == 0)
+                    message.SetLink(DoskaDownloadUrl, downloadDoska);
                 if (entry.Picture != null)
                     message.SetAttachment(entry.Picture, pictures.IsSaved(entry.Picture), () => SavePicture(entry.Picture));
             }

@@ -32,6 +32,8 @@ namespace NewYearHustle
             internal TextMeshProUGUI Label;
         }
 
+        internal RectTransform LinkBounds { get; private set; }
+
         internal PuddleMessage(DesktopUi ui, ScrollRect feed, string author, string context, string text,
             PortraitArt portrait = default, Action openProfile = null, bool outgoing = false)
         {
@@ -101,6 +103,18 @@ namespace NewYearHustle
             Layout();
         }
 
+        internal void SetLink(string url, Action open)
+        {
+            float linkWidth = Mathf.Min(width, 261);
+            LinkBounds = DesktopUi.Box(surface, "DownloadLink", left, 0, linkWidth, 32);
+            ui.Button(LinkBounds, Palette.Empty, open, out _);
+            var label = ui.ReadingLabel(LinkBounds, "Address", url, new Rect(8, 2, linkWidth - 16, 28),
+                15, new Color32(28, 72, 152, 255));
+            label.fontStyle = FontStyles.Underline;
+            TruncateLine(label);
+            Layout();
+        }
+
         internal void SetAttachment(DesktopPicture picture, bool saved, Action save)
         {
             attachment = DesktopUi.Box(surface, "Attachment", left, 0, width, 86);
@@ -144,6 +158,13 @@ namespace NewYearHustle
             float textHeight = Measure(body, width);
             DesktopUi.Place(body.rectTransform, new Rect(left, TextTop, width, textHeight));
             float bottom = TextTop + textHeight;
+            if (LinkBounds != null)
+            {
+                bottom += Gap;
+                LinkBounds.anchoredPosition = new Vector2(left, -bottom);
+                bottom += LinkBounds.sizeDelta.y;
+            }
+
             if (attachment != null)
             {
                 bottom += Gap;

@@ -8,20 +8,31 @@ namespace NewYearHustle
         internal const string Tired = "Что-то я устала работать... Да и настроения нет...";
         private readonly RectTransform bounds;
         private readonly TextMeshProUGUI caption;
+        private readonly GameObject advanceHint;
         private float hideAt;
 
-        internal HeroSpeech(RectTransform parent, DesktopUi ui, Rect place)
+        internal HeroSpeech(RectTransform parent, DesktopUi ui, Rect place,
+            string speaker = null, PortraitArt art = default)
         {
-            bounds = DesktopUi.Box(parent, "HeroSpeech", place.x, place.y, place.width, place.height);
-            var portrait = DesktopUi.Box(bounds, "HeroPortrait", 0, 9, 70, 70);
-            ui.Frame(portrait, Palette.Product);
-            var face = ui.Picture(portrait, "Head", new Rect(3, 3, 64, 64));
-            face.texture = Resources.Load<Texture2D>("Room/Player");
-            if (face.texture != null)
+            bounds = DesktopUi.Box(parent, speaker == null ? "HeroSpeech" : "LenaSpeech",
+                place.x, place.y, place.width, place.height);
+            if (speaker != null)
             {
-                float width = face.texture.width;
-                float height = face.texture.height;
-                face.uvRect = new Rect(1205 / width, 1 - 877 / height, 128 / width, 136 / height);
+                var portrait = new PuddlePortrait(ui, bounds, "SpeakerPortrait", new Rect(0, 9, 70, 70));
+                portrait.Set(speaker, art);
+            }
+            else
+            {
+                var portrait = DesktopUi.Box(bounds, "HeroPortrait", 0, 9, 70, 70);
+                ui.Frame(portrait, Palette.Product);
+                var face = ui.Picture(portrait, "Head", new Rect(3, 3, 64, 64));
+                face.texture = Resources.Load<Texture2D>("Room/Player");
+                if (face.texture != null)
+                {
+                    float width = face.texture.width;
+                    float height = face.texture.height;
+                    face.uvRect = new Rect(1205 / width, 1 - 877 / height, 128 / width, 136 / height);
+                }
             }
 
             ui.Panel(DesktopUi.Box(bounds, "Tail", 75, 38, 12, 12), Palette.Paper);
@@ -31,12 +42,19 @@ namespace NewYearHustle
             caption = ui.ReadingLabel(bubble, "Text", "", new Rect(13, 7, place.width - 111, place.height - 14),
                 16, Palette.Ink);
             caption.textWrappingMode = TextWrappingModes.Normal;
+            advanceHint = ui.ReadingLabel(bubble, "ContinueHint", "Нажми, чтобы продолжить",
+                new Rect(13, place.height - 28, place.width - 111, 21), 13, Palette.Muted,
+                alignment: TextAlignmentOptions.MidlineRight).gameObject;
+            advanceHint.SetActive(false);
             Hide();
         }
 
-        internal void Show(string message, float seconds = 4)
+        internal void Show(string message, float seconds = 4, bool advanceOnTap = false)
         {
             caption.text = message;
+            advanceHint.SetActive(advanceOnTap);
+            caption.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,
+                bounds.rect.height - (advanceOnTap ? 36 : 14));
             hideAt = seconds > 0 ? Time.unscaledTime + seconds : float.PositiveInfinity;
             bounds.SetAsLastSibling();
             bounds.gameObject.SetActive(true);
