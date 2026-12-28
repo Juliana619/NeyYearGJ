@@ -219,7 +219,7 @@ namespace NewYearHustle
 
                 var help = DesktopUi.Box(board, kind + "Help", x + 217, 67, 37, 57);
                 ui.Button(help, supplyColors[i], () => OpenGeneratorHelp(kind), out _);
-                ui.Label(help, "Question", "?", new Rect(3, 3, 31, 51), 21, Palette.Ink, true, TextAlignmentOptions.Center);
+                ui.ReadingLabel(help, "Question", "?", new Rect(3, 3, 31, 51), 22, Palette.Ink, true, TextAlignmentOptions.Center);
             }
 
             var surface = DesktopUi.Box(board, "GridSurface", 18, 134, gridWidth, gridHeight);
