@@ -355,6 +355,7 @@ namespace NewYearHustle
         internal void BeginDay()
         {
             selectedTab = Tab.Current;
+            authorFilter = null;
             expandedOrder = -1;
 
             ScrollTo(0);
@@ -376,12 +377,11 @@ namespace NewYearHustle
 
         private void SelectTab(Tab tab, string author = null)
         {
-            bool changedAuthor = author != null && author != authorFilter;
-            if (selectedTab == tab && !changedAuthor)
+            string nextAuthor = tab == Tab.Author ? author ?? authorFilter : null;
+            if (selectedTab == tab && nextAuthor == authorFilter)
                 return;
 
-            if (changedAuthor)
-                authorFilter = author;
+            authorFilter = nextAuthor;
             selectedTab = tab;
             expandedOrder = -1;
 
