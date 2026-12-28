@@ -47,7 +47,7 @@ namespace NewYearHustle
             Button(mainDialog, ui, "Exit", "Выход", new Rect(32, 211, 350, 52), Palette.Empty, exitGame);
 
             pause = Stretch(root, "PauseMenu");
-            ui.Button(pause, new Color(0, 0, 0, 0.70f), ResumeFromPause, out _, bevel: false).transition =
+            ui.Button(pause, new Color(0, 0, 0, 0.90f), ResumeFromPause, out _, bevel: false).transition =
                 UnityEngine.UI.Selectable.Transition.None;
             pauseButtons = Center(pause, "PauseButtons", 284, 120);
             Button(pauseButtons, ui, "Settings", "Настройки", new Rect(0, 0, 284, 52), Palette.People, ShowSettings);
