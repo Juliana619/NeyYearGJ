@@ -22,6 +22,7 @@ namespace NewYearHustle
         private RectTransform attachment;
         private Button saveButton;
         private TextMeshProUGUI saveCaption;
+        private TextMeshProUGUI linkCaption;
         private Action<int> onReply;
         private int replyCount;
         private bool layoutPending;
@@ -105,13 +106,13 @@ namespace NewYearHustle
 
         internal void SetLink(string url, Action open)
         {
-            float linkWidth = Mathf.Min(width, 261);
-            LinkBounds = DesktopUi.Box(surface, "DownloadLink", left, 0, linkWidth, 32);
+            const float padding = 8;
+            LinkBounds = DesktopUi.Box(surface, "DownloadLink", left, 0, width, 32);
             ui.Button(LinkBounds, Palette.Empty, open, out _);
-            var label = ui.ReadingLabel(LinkBounds, "Address", url, new Rect(8, 2, linkWidth - 16, 28),
-                15, new Color32(28, 72, 152, 255));
-            label.fontStyle = FontStyles.Underline;
-            TruncateLine(label);
+            linkCaption = ui.ReadingLabel(LinkBounds, "Address", url,
+                new Rect(padding, 2, width - 2 * padding, 28), 15, new Color32(28, 72, 152, 255));
+            linkCaption.fontStyle = FontStyles.Underline;
+            linkCaption.textWrappingMode = TextWrappingModes.Normal;
             Layout();
         }
 
@@ -161,8 +162,10 @@ namespace NewYearHustle
             if (LinkBounds != null)
             {
                 bottom += Gap;
-                LinkBounds.anchoredPosition = new Vector2(left, -bottom);
-                bottom += LinkBounds.sizeDelta.y;
+                float height = Mathf.Max(32, Measure(linkCaption, linkCaption.rectTransform.rect.width) + 6);
+                DesktopUi.Place(LinkBounds, new Rect(left, bottom, width, height));
+                linkCaption.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height - 4);
+                bottom += height;
             }
 
             if (attachment != null)
