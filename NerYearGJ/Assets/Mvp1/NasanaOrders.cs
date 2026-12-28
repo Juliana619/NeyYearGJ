@@ -37,7 +37,6 @@ namespace NewYearHustle
         private readonly TextMeshProUGUI deliveryCount;
         private readonly TextMeshProUGUI paceGoal;
         private readonly TextMeshProUGUI emptyList;
-        private readonly GameObject lossCondition;
         private readonly GameObject returnToResults;
         private readonly (UnityEngine.UI.Image Face, TextMeshProUGUI Caption) currentTab;
         private readonly (UnityEngine.UI.Image Face, TextMeshProUGUI Caption) completedTab;
@@ -98,8 +97,6 @@ namespace NewYearHustle
                 alignment: TextAlignmentOptions.MidlineRight);
             deliveryCount = ui.Label(pane, "Completed", "", new Rect(286, 42, 156, 25), 14, Palette.Muted,
                 alignment: TextAlignmentOptions.MidlineRight);
-            lossCondition = ui.Label(pane, "LossCondition", "Третья просрочка завершает смену.",
-                new Rect(13, 578, 429, 25), 14, Palette.Warning, true).gameObject;
             var results = DesktopUi.Box(pane, "ReturnToResults", 12, 576, 152, 32);
             ui.Button(results, Palette.People, showResults, out _);
             ui.Label(results, "Caption", "К итогам смены", new Rect(4, 2, 144, 28), 14,
@@ -488,7 +485,6 @@ namespace NewYearHustle
             paceGoal.color = shift.OnPace ? Palette.Muted : Palette.Warning;
             deliveryCount.text = $"Неделя {shift.Delivered} / {Shift.OrderCount}";
             bool shiftEnded = shift.Phase == ShiftPhase.Won || shift.Phase == ShiftPhase.Lost;
-            lossCondition.SetActive(!shiftEnded && !shift.CanAdvanceDay);
             returnToResults.SetActive(shiftEnded);
             RenderTab(currentTab, selectedTab == Tab.Current);
             RenderTab(completedTab, selectedTab == Tab.Completed);
