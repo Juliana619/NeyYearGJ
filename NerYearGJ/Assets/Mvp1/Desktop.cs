@@ -125,6 +125,7 @@ namespace NewYearHustle
             bossGate.gameObject.SetActive(false);
             audio = new GameAudio(transform);
             BuildMusicPlayer();
+            BuildDayTitle();
             menu = new GameMenu(root, ui, audio, StartShift, LeaveShift, QuitGame);
             BuildWorkTutorial();
             ResetWindows();
@@ -477,6 +478,7 @@ namespace NewYearHustle
 
         private void LeaveShift()
         {
+            dayTitle.gameObject.SetActive(false);
             ClearWorkTutorial();
             room.Close();
             ClearHeldItem();
@@ -606,7 +608,7 @@ namespace NewYearHustle
             }
 
             escapeHeld = escapeDown;
-            if (!menu.IsPlaying)
+            if (!menu.IsPlaying || TickDayTitle())
                 return;
 
             chat.UpdateBusy(Time.realtimeSinceStartupAsDouble);
@@ -706,7 +708,7 @@ namespace NewYearHustle
             ResetWindows(forTutorial: true);
             chat.RememberDayStart();
             shift.PrepareRoomIntro();
-            room.Open(shift, tutorial: true);
+            BeginRoomMorning(tutorial: true);
             feedback.text = "Открой Nasana, чтобы увидеть заказы. Для мержа перетащи один предмет на другой.";
             Refresh();
         }
@@ -729,6 +731,7 @@ namespace NewYearHustle
             nasana.RestartDay(shift.Day);
             chat.RestartDay(shift);
             ResetWindows();
+            BeginRoomMorning();
             RefreshWithChat($"Смена {shift.Day} декабря началась заново.");
         }
 
@@ -752,6 +755,7 @@ namespace NewYearHustle
             nasana.BeginDay();
             Apply(shift.AdvanceDay);
             chat.RememberDayStart();
+            BeginRoomMorning();
         }
 
         private void ReviewCompletedOrders()

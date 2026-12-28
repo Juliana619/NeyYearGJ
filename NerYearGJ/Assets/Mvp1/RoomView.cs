@@ -366,17 +366,19 @@ namespace NewYearHustle
             return texture;
         }
 
-        internal void Open(Shift currentShift, bool tutorial = false)
+        internal void Open(Shift currentShift, bool tutorial = false, string greeting = null)
         {
             root.gameObject.SetActive(true);
-            feet = tutorial ? new Vector2(668, 829) : ComputerSeat + new Vector2(-32, 24);
+            feet = tutorial || greeting != null ? new Vector2(668, 829) : ComputerSeat + new Vector2(-32, 24);
             DisplayWalking(Vector2.zero, 0);
             Refresh(currentShift);
             if (tutorial)
-                ShowIntro(IntroStep.Breakfast);
+                ShowIntro(IntroStep.Breakfast, greeting);
+            else if (greeting != null)
+                Speak(greeting);
         }
 
-        private void ShowIntro(IntroStep step)
+        private void ShowIntro(IntroStep step, string greeting = null)
         {
             intro = step;
             skipIntroButton.SetActive(true);
@@ -393,7 +395,7 @@ namespace NewYearHustle
             introArrow.Show(new Vector2(center - GuideArrow.Width / 2, -shape.anchoredPosition.y * artScale.y - 44));
 
             if (step == IntroStep.Breakfast)
-                Speak("Надо бы позавтракать.");
+                Speak(greeting ?? "Надо бы позавтракать.");
             else if (step == IntroStep.Cat)
                 Speak("Без настроения и работать не хочется... Котик, я знаю, ты хочешь, чтобы я тебя погладила!");
         }
