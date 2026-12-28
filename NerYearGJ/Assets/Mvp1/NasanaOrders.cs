@@ -480,7 +480,7 @@ namespace NewYearHustle
             return false;
         }
 
-        internal void Render(Shift shift, int selected, int holding)
+        internal void Render(Shift shift, int selected)
         {
             paceGoal.text = $"Цель {Shift.Clock(shift.TargetMinute)}";
             paceGoal.color = shift.OnPace ? Palette.Muted : Palette.Warning;
@@ -530,7 +530,7 @@ namespace NewYearHustle
                 visibleCount++;
                 bool expanded = i == expandedOrder;
                 row.Toggle.text = expanded ? "-" : "+";
-                RenderStatus(row, shift, i, holding, expanded);
+                RenderStatus(row, shift, i, expanded);
             }
 
             emptyList.text = selectedTab switch
@@ -602,7 +602,7 @@ namespace NewYearHustle
             submitButton.interactable = canSubmit && selected >= 0;
         }
 
-        private static void RenderStatus(OrderRow row, Shift shift, int index, int holding, bool expanded)
+        private static void RenderStatus(OrderRow row, Shift shift, int index, bool expanded)
         {
             OrderStatus status = shift.StatusAt(index);
             row.Deadline.text = status == OrderStatus.Delivered ? $"{row.Order.Day} дек."
@@ -622,12 +622,9 @@ namespace NewYearHustle
                 default:
                     int remaining = shift.DeadlineAt(index) - shift.Minute;
                     bool urgent = remaining <= Shift.MergeMinutes;
-                    bool showHint = row.Order.Tutorial && shift.Phase == ShiftPhase.Playing
-                        && holding >= 0 && shift.ItemAt(holding) == row.Order.Product;
-                    row.Face.color = showHint ? Palette.Product : urgent ? Palette.Warm
-                        : expanded ? Palette.Empty : Palette.White;
+                    row.Face.color = urgent ? Palette.Warm : expanded ? Palette.Empty : Palette.White;
                     row.Status.color = urgent ? Palette.Warning : Palette.Muted;
-                    row.Status.text = showHint ? "Можно сдать" : remaining == 0 ? "Сейчас" : $"{remaining} мин";
+                    row.Status.text = remaining == 0 ? "Сейчас" : $"{remaining} мин";
                     break;
             }
         }

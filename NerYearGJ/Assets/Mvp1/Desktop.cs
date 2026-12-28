@@ -1113,7 +1113,7 @@ namespace NewYearHustle
             for (int i = 0; i < cells.Length; i++)
                 cells[i].Render(shift.ItemAt(i), selected == i, dragSource == i);
 
-            nasana.Render(shift, selected, dragSource >= 0 ? dragSource : selected);
+            nasana.Render(shift, selected);
             chat.RefreshOrders(shift);
 
             RenderOverlay();
