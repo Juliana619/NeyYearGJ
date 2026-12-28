@@ -613,6 +613,34 @@ namespace NewYearHustle
                 ClearTooltip();
         }
 
+        private void LateUpdate()
+        {
+            if (!DialogueInputReceived())
+                return;
+
+            room.DismissSpeechOnInput();
+            speech.DismissOnInput();
+            DismissWorkDialogueOnInput();
+        }
+
+        private static bool DialogueInputReceived()
+        {
+            if (Pointer.current?.press.wasReleasedThisFrame == true)
+                return true;
+
+            var keyboard = Keyboard.current;
+            if (keyboard != null)
+            {
+                foreach (var key in keyboard.allKeys)
+                {
+                    if (key.wasPressedThisFrame)
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
         private void ShowItemTooltip(Item item, Vector2 local)
         {
             tooltipLabel.text = Shift.Name(item);

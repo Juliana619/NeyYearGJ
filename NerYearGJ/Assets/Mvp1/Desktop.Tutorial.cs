@@ -35,7 +35,6 @@ namespace NewYearHustle
         private HeroSpeech tutorialHero;
         private HeroSpeech tutorialLena;
         private GuideArrow tutorialArrow;
-        private RectTransform tutorialContinue;
         private RectTransform tutorialModal;
         private RectTransform doskaInstaller;
         private RectTransform installProgress;
@@ -48,9 +47,6 @@ namespace NewYearHustle
             var cover = DesktopUi.Box(tutorialLayer, "PointerCover", 0, 0, Width, Height);
             ui.Panel(cover, Color.clear, input: true).canvasRenderer.cullTransparentMesh = false;
             tutorialCover = cover.gameObject.AddComponent<TutorialInputCover>();
-            tutorialContinue = DesktopUi.Box(tutorialLayer, "ContinueDialogue", 0, 0, Width, Height);
-            ui.Button(tutorialContinue, Color.clear, ContinueWorkDialogue, out var hit, bevel: false);
-            hit.canvasRenderer.cullTransparentMesh = false;
 
             var speechBounds = new Rect(24, 528, 548, 92);
             PortraitArt lena = portraits.For("Лена");
@@ -118,7 +114,6 @@ namespace NewYearHustle
             GuideWorkInput();
             tutorialHero.Hide();
             tutorialLena.Hide();
-            tutorialContinue.gameObject.SetActive(false);
             tutorialModal.gameObject.SetActive(false);
             doskaInstaller.gameObject.SetActive(false);
             lenaCall.gameObject.SetActive(false);
@@ -129,6 +124,7 @@ namespace NewYearHustle
         {
             EventSystem.current?.SetSelectedGameObject(null);
             tutorialCover.Allow(targets);
+            tutorialCover.gameObject.SetActive(true);
             tutorialTarget = targets.Length > 0 ? targets[0] : null;
             PositionWorkArrow();
         }
@@ -195,11 +191,13 @@ namespace NewYearHustle
             {
                 workIntro = WorkIntroStep.BoardExplained;
                 GuideWorkInput();
+                tutorialCover.gameObject.SetActive(false);
                 tutorialLena.Show("В этой программе ты сможешь генерировать и объединять свои идеи", 0, advanceOnTap: true);
-                tutorialContinue.gameObject.SetActive(true);
             }
-            else if (workIntro == WorkIntroStep.NasanaShortcut && window == WindowId.Orders)
+            else if ((workIntro is WorkIntroStep.NasanaShortcut or WorkIntroStep.BoardExplained)
+                && window == WindowId.Orders)
             {
+                RestoreTutorialBoard();
                 nasana.SetTutorialScrolling(false);
                 string title = Shift.OrderAt(TutorialOrder).Title;
                 TeachOrderStep(WorkIntroStep.NasanaOrder,
@@ -250,16 +248,24 @@ namespace NewYearHustle
             GuideWorkInput(shortcut);
         }
 
-        private void ContinueWorkDialogue()
+        private void DismissWorkDialogueOnInput()
         {
-            if (workIntro != WorkIntroStep.BoardExplained)
+            tutorialHero.DismissOnInput();
+            if (!tutorialLena.DismissOnInput() || workIntro != WorkIntroStep.BoardExplained)
                 return;
 
-            tutorialContinue.gameObject.SetActive(false);
+            RestoreTutorialBoard();
             RectTransform shortcut = shortcuts[(int)WindowId.Orders];
             shortcut.SetAsLastSibling();
             TeachOrderStep(WorkIntroStep.NasanaShortcut,
                 "Заказы приходят в Nasana. Открой её с рабочего стола.", shortcut);
+        }
+
+        private void RestoreTutorialBoard()
+        {
+            var board = windows[(int)WindowId.Board];
+            board.Reset(WindowState.Open);
+            RefreshWindows();
         }
 
         private void TeachOrderStep(WorkIntroStep step, string line, params RectTransform[] targets)

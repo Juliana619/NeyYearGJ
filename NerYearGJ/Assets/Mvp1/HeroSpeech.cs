@@ -10,6 +10,7 @@ namespace NewYearHustle
         private readonly TextMeshProUGUI caption;
         private readonly GameObject advanceHint;
         private float hideAt;
+        private int shownFrame;
 
         internal HeroSpeech(RectTransform parent, DesktopUi ui, Rect place,
             string speaker = null, PortraitArt art = default)
@@ -55,6 +56,7 @@ namespace NewYearHustle
             advanceHint.SetActive(advanceOnTap);
             caption.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,
                 bounds.rect.height - (advanceOnTap ? 36 : 14));
+            shownFrame = Time.frameCount;
             hideAt = seconds > 0 ? Time.unscaledTime + seconds : float.PositiveInfinity;
             bounds.SetAsLastSibling();
             bounds.gameObject.SetActive(true);
@@ -66,6 +68,15 @@ namespace NewYearHustle
         {
             if (IsVisible && Time.unscaledTime >= hideAt)
                 Hide();
+        }
+
+        internal bool DismissOnInput()
+        {
+            if (!IsVisible || shownFrame == Time.frameCount)
+                return false;
+
+            Hide();
+            return true;
         }
 
         internal bool IsShowing(string message) => IsVisible && caption.text == message;

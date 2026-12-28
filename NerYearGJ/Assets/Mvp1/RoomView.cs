@@ -473,6 +473,8 @@ namespace NewYearHustle
             resources.text = $"{Shift.Clock(shift.Minute)}    Энергия {shift.Energy}/{Shift.MaxEnergy}    Настроение {shift.Mood}/{Shift.MaxMood}";
         }
 
+        internal void DismissSpeechOnInput() => speech.DismissOnInput();
+
         internal void Tick(float seconds)
         {
             if (!IsOpen || shift.Phase != ShiftPhase.Playing)
@@ -481,9 +483,6 @@ namespace NewYearHustle
             clock += seconds;
             introArrow.Tick();
             AnimateMonitor();
-            if (speech.IsVisible)
-                return;
-
             if (doing.HasValue)
             {
                 actionTime += seconds;
@@ -572,7 +571,7 @@ namespace NewYearHustle
 
         private void Select(Prop prop)
         {
-            if (!IsOpen || doing.HasValue || speech.IsVisible || shift.Phase != ShiftPhase.Playing)
+            if (!IsOpen || doing.HasValue || shift.Phase != ShiftPhase.Playing)
                 return;
 
             if (!CheckIntroAction(prop.Action))

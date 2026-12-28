@@ -14,14 +14,11 @@ namespace NewYearHustle
         private readonly RectTransform fill;
         private readonly RectTransform tail;
         private readonly TextMeshProUGUI caption;
-        private readonly RectTransform dismiss;
+        private int shownFrame;
 
         internal RoomSpeech(RectTransform hud, DesktopUi ui)
         {
             this.hud = hud;
-            dismiss = DesktopUi.Box(hud, "DismissRoomSpeech", 0, 0, hud.rect.width, hud.rect.height);
-            ui.Button(dismiss, Color.clear, Hide, out var hit, bevel: false);
-            hit.canvasRenderer.cullTransparentMesh = false;
             bounds = DesktopUi.Box(hud, "RoomSpeech", 0, 0, 0, 0);
             ui.Panel(bounds, Color.white);
             fill = DesktopUi.Box(bounds, "Fill", 0, 0, 0, 0);
@@ -51,17 +48,18 @@ namespace NewYearHustle
             bounds.sizeDelta = new Vector2(width, height);
             DesktopUi.Place(fill, new Rect(Outline, Outline, width - 2 * Outline, height - 2 * Outline));
             DesktopUi.Place(caption.rectTransform, new Rect(padding, 10, textWidth, height - 20));
-            dismiss.SetAsLastSibling();
-            dismiss.gameObject.SetActive(true);
+            shownFrame = Time.frameCount;
             bounds.SetAsLastSibling();
             bounds.gameObject.SetActive(true);
             Follow(face);
         }
 
-        internal void Hide()
+        internal void Hide() => bounds.gameObject.SetActive(false);
+
+        internal void DismissOnInput()
         {
-            bounds.gameObject.SetActive(false);
-            dismiss.gameObject.SetActive(false);
+            if (IsVisible && shownFrame < Time.frameCount)
+                Hide();
         }
 
         private void Follow(Vector2 face)
