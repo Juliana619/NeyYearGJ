@@ -9,6 +9,8 @@ namespace NewYearHustle
         private const float DoskaInstallSeconds = 1.25f;
         private const float InstallBarWidth = 316;
         private static readonly int TutorialOrder = Week.IndexOfOrder(6);
+        private static readonly int HintTutorialOrder = Week.IndexOfOrder(8);
+        private const string AskColleaguesLine = "Если нужна помощь, то ты всегда можешь обратиться к коллегам, которые делали задачу";
 
         private enum WorkIntroStep
         {
@@ -24,7 +26,10 @@ namespace NewYearHustle
             DrawPerson,
             DrawSnow,
             MergeSnowman,
-            DeliverSnowman
+            DeliverSnowman,
+            CandleOrder,
+            RequestHint,
+            ChooseHintTask
         }
 
         private WorkIntroStep workIntro;
@@ -310,6 +315,17 @@ namespace NewYearHustle
                 case WorkIntroStep.DeliverSnowman:
                     GuideSnowmanDelivery();
                     break;
+                case WorkIntroStep.CandleOrder when nasana.ExpandedOrder == HintTutorialOrder:
+                    BeginHintLesson();
+                    break;
+                case WorkIntroStep.RequestHint:
+                    RectTransform task = chat.VisibleHelpTask(HintTutorialOrder);
+                    if (task != null)
+                    {
+                        TeachOrderStep(WorkIntroStep.ChooseHintTask,
+                            "Выбери заказ «Украшение для магазина», и я подскажу один из ингредиентов.", task);
+                    }
+                    break;
             }
         }
 
@@ -328,10 +344,9 @@ namespace NewYearHustle
         {
             if (shift.StatusAt(TutorialOrder) == OrderStatus.Delivered)
             {
-                ClearWorkTutorial();
-                tutorialCover.gameObject.SetActive(false);
-                tutorialLayer.gameObject.SetActive(true);
-                tutorialLena.Show("Первый заказ сдан. Спасибо! Остальные заказы тоже в Nasana.", 4);
+                TeachOrderStep(WorkIntroStep.CandleOrder,
+                    "Первый заказ готов! Открой следующий, «Украшение для магазина».",
+                    nasana.OrderHeader(HintTutorialOrder));
                 return;
             }
 
@@ -342,6 +357,25 @@ namespace NewYearHustle
                     ? nasana.SubmitBounds : nasana.OrderHeader(TutorialOrder);
             else
                 tutorialTarget = FindTutorialItem(Item.Snowman);
+        }
+
+        private void BeginHintLesson()
+        {
+            nasana.CollapseOrder();
+            chat.ReceiveLenaMessage(shift, AskColleaguesLine);
+            ChangeWindow(WindowId.Puddle, WindowState.Open);
+            TeachOrderStep(WorkIntroStep.RequestHint, AskColleaguesLine, chat.HelpBounds);
+        }
+
+        private void OnTutorialHintGiven(int order)
+        {
+            if (workIntro != WorkIntroStep.ChooseHintTask || order != HintTutorialOrder)
+                return;
+
+            ClearWorkTutorial();
+            tutorialCover.gameObject.SetActive(false);
+            tutorialLayer.gameObject.SetActive(true);
+            tutorialLena.Show("Начни с воска. Остальные заказы можешь сделать сама.", 4);
         }
     }
 }

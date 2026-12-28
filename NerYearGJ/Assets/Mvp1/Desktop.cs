@@ -269,7 +269,7 @@ namespace NewYearHustle
             {
                 FocusWindow(WindowId.Puddle);
                 Refresh();
-            }, pictures, PictureSaved, DownloadDoska);
+            }, pictures, PictureSaved, DownloadDoska, OnTutorialHintGiven);
             chat.Reset();
         }
 

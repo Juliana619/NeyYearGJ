@@ -145,6 +145,7 @@ namespace NewYearHustle
         private readonly DesktopPictures pictures;
         private readonly Action<DesktopPicture> pictureSaved;
         private readonly Action downloadDoska;
+        private readonly Action<int> hintGiven;
         private readonly Dictionary<string, Colleague> colleagues = new();
         private readonly Post[] posts = new Post[Agenda.Length];
         private readonly bool[] ingredientNotices = new bool[Week.Unlocks.Length];
@@ -226,7 +227,7 @@ namespace NewYearHustle
         }
 
         internal PuddleChat(RectTransform content, DesktopUi ui, ColleaguePortraits portraits, Action changed, DesktopPictures pictures,
-            Action<DesktopPicture> pictureSaved, Action downloadDoska)
+            Action<DesktopPicture> pictureSaved, Action downloadDoska, Action<int> hintGiven)
         {
             this.ui = ui;
             this.portraits = portraits;
@@ -234,6 +235,7 @@ namespace NewYearHustle
             this.pictures = pictures;
             this.pictureSaved = pictureSaved;
             this.downloadDoska = downloadDoska;
+            this.hintGiven = hintGiven;
 
             foreach (var entry in Agenda)
                 GetColleague(entry.Author);
@@ -497,6 +499,20 @@ namespace NewYearHustle
         }
 
         internal RectTransform DoskaDownloadBounds => posts[0]?.View.LinkBounds;
+        internal RectTransform HelpBounds => (RectTransform)dialogHelp.transform;
+
+        internal RectTransform VisibleHelpTask(int index) =>
+            tasks[index].Row.gameObject.activeInHierarchy ? tasks[index].Row : null;
+
+        internal void ReceiveLenaMessage(Shift currentShift, string text)
+        {
+            shift = currentShift;
+            Colleague lena = colleagues["Лена"];
+            AddMessage(lena, lena.Name, shift.Minute, text);
+            lena.Unread++;
+            lena.ScrollToLatest = true;
+            SelectConversation(lena);
+        }
 
         internal bool Advance(Shift currentShift)
         {
@@ -900,6 +916,7 @@ namespace NewYearHustle
             AddOwnMessage(contact, $"Помоги с задачей «{brief.Title}».");
             AddMessage(contact, contact.Name, shift.Minute, $"Попробуй «{Shift.Name(item)}».");
             ReturnToConversation(contact);
+            hintGiven(order);
         }
 
         private void ShowNoMood(Colleague contact)
