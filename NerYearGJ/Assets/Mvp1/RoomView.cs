@@ -98,7 +98,7 @@ namespace NewYearHustle
         private readonly RectTransform notice;
         private readonly TextMeshProUGUI noticeText;
         private readonly TextMeshProUGUI resources;
-        private readonly HeroSpeech speech;
+        private readonly RoomSpeech speech;
 
         private Shift shift;
         private Prop hovered;
@@ -216,7 +216,7 @@ namespace NewYearHustle
             ui.ReadingLabel(skip, "Caption", "Пропустить обучение", new Rect(8, 3, 181, 28), 14, Palette.Ink,
                 alignment: TextAlignmentOptions.Center);
             skipIntroButton = skip.gameObject;
-            speech = new HeroSpeech(hud, ui, new Rect(viewSize.x - 510, viewSize.y - 115, 484, 92));
+            speech = new RoomSpeech(hud, ui);
             Close();
         }
 
@@ -389,10 +389,21 @@ namespace NewYearHustle
                 -shape.anchoredPosition.y * artScale.y - 44));
 
             if (step == IntroStep.Breakfast)
-                speech.Show("Надо бы позавтракать", 0);
+                Speak("Надо бы позавтракать", 0);
             else if (step == IntroStep.Cat)
-                speech.Show("Чтобы не впасть в депрессию, мне нужно погладить кота", 0);
+                Speak("Чтобы не впасть в депрессию, мне нужно погладить кота", 0);
         }
+
+        private Vector2 FaceInHud()
+        {
+            RectTransform actor = player.rectTransform;
+            Rect sprite = actor.rect;
+            Vector3 face = actor.TransformPoint(new Vector3(sprite.center.x, sprite.yMax - sprite.height * 0.19f));
+            Vector3 inHud = hud.InverseTransformPoint(face);
+            return new Vector2(inHud.x, -inHud.y);
+        }
+
+        private void Speak(string message, float seconds = 4) => speech.Show(message, FaceInHud(), seconds);
 
         private bool CheckIntroAction(RoomAction action)
         {
@@ -408,7 +419,7 @@ namespace NewYearHustle
             if (action == required)
                 return true;
 
-            speech.Show(intro switch
+            Speak(intro switch
             {
                 IntroStep.Breakfast => "Надо сначала поесть",
                 IntroStep.Cat => "Хочу гладить котика!",
@@ -462,7 +473,7 @@ namespace NewYearHustle
                 return;
 
             clock += seconds;
-            speech.Tick();
+            speech.Tick(FaceInHud());
             introArrow.Tick();
             AnimateMonitor();
             if (doing.HasValue)
@@ -562,7 +573,7 @@ namespace NewYearHustle
             if (prop.Action != RoomAction.Computer && shift.RoomRecovery(prop.Info) == (0, 0))
             {
                 destination = null;
-                speech.Show(Shift.RoomRefusal(prop.Action));
+                Speak(Shift.RoomRefusal(prop.Action));
                 return;
             }
             speech.Hide();
