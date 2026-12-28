@@ -36,10 +36,15 @@ namespace NewYearHustle
                 }
             }
 
-            ui.Panel(DesktopUi.Box(bounds, "Tail", 75, 38, 12, 12), Palette.Paper);
-            ui.Panel(DesktopUi.Box(bounds, "TailStep", 70, 41, 5, 6), Palette.Paper);
             var bubble = DesktopUi.Box(bounds, "Bubble", 85, 0, place.width - 85, place.height);
             ui.Frame(bubble, Palette.Paper);
+            var tail = DesktopUi.Box(bubble, "Tail", -12, place.height / 2 - 7, 14, 14);
+            for (int step = 0; step < 4; step++)
+            {
+                float height = 2 + step * 4;
+                ui.Panel(DesktopUi.Box(tail, "Step", step * 3, (14 - height) / 2,
+                    step == 3 ? 5 : 3, height), Palette.Paper);
+            }
             caption = ui.ReadingLabel(bubble, "Text", "", new Rect(13, 7, place.width - 111, place.height - 14),
                 16, Palette.Ink);
             caption.textWrappingMode = TextWrappingModes.Normal;
