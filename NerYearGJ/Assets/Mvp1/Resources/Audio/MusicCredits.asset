@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b3fb0f4487724ba1aaa0d9351e9d18e9, type: 3}
+  m_Name: MusicCredits
+  m_EditorClassIdentifier: Assembly-CSharp::NewYearHustle.MusicTrackCredits
+  entries:
+  - Clip: {fileID: 8300000, guid: 52caa16e8f9cd7c499df268bc5438266, type: 3}
+    Title: Everyday Song
+    Artist: Keys of Moon
+  - Clip: {fileID: 8300000, guid: e4e4f1002497fae48b477ca9d2367233, type: 3}
+    Title: Life Blossom
+    Artist: Keys of Moon
+  - Clip: {fileID: 8300000, guid: b1a2080cd701a58478036dbcd6053700, type: 3}
+    Title: Magical Moments
+    Artist: Purrple Cat
+  - Clip: {fileID: 8300000, guid: 363c06492d3c3e145ae2f98357c78813, type: 3}
+    Title: PV_Emotional
+    Artist: PeriTune
+  - Clip: {fileID: 8300000, guid: 5ccead9857b8ff342a2e5fb0c0d37776, type: 3}
+    Title: The Edge of Something
+    Artist: Matthew C. Wright
+  - Clip: {fileID: 8300000, guid: 24d976ef040902a418d7a7fa21aed4d5, type: 3}
+    Title: Tracks to Nowhere
+    Artist: Purrple Cat
+  - Clip: {fileID: 8300000, guid: 9a28fd335402ce6428c3bba62b204dac, type: 3}
+    Title: Twice in a Lifetime
+    Artist: Matthew C. Wright
+  - Clip: {fileID: 8300000, guid: e0178dc3d375c7946a8a01eb7a280584, type: 3}
+    Title: Precious Memories
+    Artist: Shane Ivers

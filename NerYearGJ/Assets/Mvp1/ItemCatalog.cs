@@ -13,6 +13,7 @@ namespace NewYearHustle
         private sealed class Row
         {
             internal Item Item;
+            internal RectTransform Bounds;
             internal string Recipe;
             internal TextMeshProUGUI Name;
             internal TextMeshProUGUI Ingredients;
@@ -41,6 +42,7 @@ namespace NewYearHustle
                 var entry = new Row
                 {
                     Item = item,
+                    Bounds = row,
                     Recipe = ingredients,
                     Icon = ui.Panel(DesktopUi.Box(iconBounds, "Icon", 5, 5, 32, 32), Color.white),
                     UnknownIcon = ui.Label(iconBounds, "Unknown", "?", new Rect(2, 1, 38, 40), 20,
@@ -56,14 +58,28 @@ namespace NewYearHustle
 
         internal void Render(Shift shift)
         {
+            int discoveredCount = RenderGroup(shift, known: true, index: 0);
+            RenderGroup(shift, known: false, index: discoveredCount);
+        }
+
+        private int RenderGroup(Shift shift, bool known, int index)
+        {
             foreach (Row row in rows)
             {
-                bool known = shift.HasDiscovered(row.Item);
+                if (shift.HasDiscovered(row.Item) != known)
+                    continue;
+
+                if (row.Bounds.GetSiblingIndex() != index)
+                    row.Bounds.SetSiblingIndex(index);
+                index++;
+
                 art.Render(row.Icon, known ? row.Item : Item.Empty);
                 row.UnknownIcon.gameObject.SetActive(!known);
                 row.Name.text = known ? Shift.Name(row.Item) : "???";
                 row.Ingredients.text = known ? row.Recipe : "???";
             }
+
+            return index;
         }
     }
 }

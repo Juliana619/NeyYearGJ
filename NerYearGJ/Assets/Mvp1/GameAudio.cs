@@ -1,63 +1,90 @@
-using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace NewYearHustle
 {
+    internal enum GameSound
+    {
+        Click,
+        FridgeOpen,
+        FridgeClose,
+        Bite,
+        Bedding,
+        MonitorZoom,
+        ItemDrawn,
+        ItemPlaced,
+        MergeSucceeded,
+        MergeRejected,
+        Trash,
+        OrderDelivered,
+        Deadline,
+        Message,
+        PictureSaved,
+        EndWorkday
+    }
+
     internal sealed class GameAudio
     {
         private const string EffectsPreference = "NewYearHustle.EffectsVolume";
         private const string MusicPreference = "NewYearHustle.MusicVolume";
-        private const string MusicEnabledPreference = "NewYearHustle.MusicEnabled";
+        private const float StepGain = 0.9f;
 
         private readonly AudioSource music;
         private readonly AudioSource effects;
-        private readonly AudioClip menuClick;
-        private readonly AudioClip notification;
-        private readonly AudioClip[] tracks;
-        private readonly bool usesDefaultTrack;
-        private int trackIndex;
-        private bool startedTrack;
+        private readonly AudioSource footsteps;
+        private readonly FadingSound fridge;
+        private readonly FadingSound cat;
+        private readonly FadingSound roomActivity;
+        private readonly FadingSound call;
+        private readonly Dictionary<GameSound, (AudioClip Clip, float Gain)> sounds;
+        private bool alternateStep;
         private bool settingsChanged;
 
         internal int EffectsVolume => Mathf.RoundToInt(effects.volume * 100);
         internal int MusicVolume => Mathf.RoundToInt(music.volume * 100);
-        internal bool MusicEnabled { get; private set; }
-        internal int TrackCount => tracks.Length;
-        internal int TrackNumber => trackIndex + 1;
-        internal string TrackTitle => music.clip == null ? "" : usesDefaultTrack ? "Тихая смена" : music.clip.name;
+        internal MusicPlaylist Playlist { get; }
 
         internal GameAudio(Transform owner)
         {
-            if (UnityEngine.Object.FindFirstObjectByType<AudioListener>() == null)
+            if (UnityEngine.Object.FindAnyObjectByType<AudioListener>() == null)
                 owner.gameObject.AddComponent<AudioListener>();
 
-            MusicEnabled = PlayerPrefs.GetInt(MusicEnabledPreference, 1) != 0;
-            tracks = Resources.LoadAll<AudioClip>("Audio/Music");
-            if (tracks.Length > 0)
-            {
-                Array.Sort(tracks, (first, second) => StringComparer.OrdinalIgnoreCase.Compare(first.name, second.name));
-            }
-            else
-            {
-                var clip = Resources.Load<AudioClip>("Audio/RoomLoop");
-                if (clip != null)
-                {
-                    tracks = new[] { clip };
-                    usesDefaultTrack = true;
-                }
-            }
-
             music = CreateSource(owner, "Music", PlayerPrefs.GetInt(MusicPreference, 28));
-            music.clip = tracks.Length > 0 ? tracks[0] : null;
-            music.loop = true;
+            Playlist = new MusicPlaylist(music);
             effects = CreateSource(owner, "Effects", PlayerPrefs.GetInt(EffectsPreference, 65));
-            menuClick = Resources.Load<AudioClip>("Audio/MenuClick");
-            notification = Resources.Load<AudioClip>("Audio/Message");
+            footsteps = CreateSource(owner, "Footsteps", 0);
+            footsteps.clip = Load("slow-careful-step");
+            fridge = new FadingSound(CreateSource(owner, "Refrigerator", 0), Load("refrigerator-running"), 0.36f, loop: true);
+            cat = new FadingSound(CreateSource(owner, "Cat Purr", 0), Load("cat-purr-3d-surround-sound"), 0.6f, loop: true);
+            roomActivity = new FadingSound(CreateSource(owner, "Room Activity", 0));
+            call = new FadingSound(CreateSource(owner, "Incoming Call", 0),
+                Load("Solstice-Five-Note-Completion-Chime"), 0.24f, loop: true);
+            sounds = new()
+            {
+                [GameSound.Click] = (Load("677861__el_boss__ui-button-click"), 0.55f),
+                [GameSound.FridgeOpen] = (Load("dooropen"), 0.58f),
+                [GameSound.FridgeClose] = (Load("doorclose"), 0.43f),
+                [GameSound.Bite] = (Load("kuritsa--nejnoe-rasscheplenie"), 0.58f),
+                [GameSound.Bedding] = (Load("make-up-the-bed"), 0.54f),
+                [GameSound.MonitorZoom] = (Load("computer-boot-background-sound"), 0.62f),
+                [GameSound.ItemDrawn] = (Load("Three-Quick-Wooden-Message-Taps"), 0.35f),
+                [GameSound.ItemPlaced] = (Load("478285__joao_janz__finger-tap-2_5"), 0.95f),
+                [GameSound.MergeSucceeded] = (Load("Ascending-Chime-Task-Success-Tone"), 0.36f),
+                [GameSound.MergeRejected] = (Load("Bubbly-Pop-Incoming-Chat-Message"), 0.21f),
+                [GameSound.Trash] = (Load("352175__inspectorj__dropping-wood-l"), 0.45f),
+                [GameSound.OrderDelivered] = (Load("Uplifting-Chime-For-Completed-Task"), 0.51f),
+                [GameSound.Deadline] = (Load("email-notification-inbox-whisper"), 0.33f),
+                [GameSound.Message] = (Load("Calm-Duo-Marimba-App-Notification"), 0.36f),
+                [GameSound.PictureSaved] = (Load("soft"), 0.76f),
+                [GameSound.EndWorkday] = (Load("shut-down-the-computer"), 0.63f)
+            };
 
 #if !UNITY_WEBGL || UNITY_EDITOR
             StartMusic();
 #endif
         }
+
+        private static AudioClip Load(string name) => Resources.Load<AudioClip>($"Audio/{name}");
 
         private static AudioSource CreateSource(Transform parent, string name, int volume)
         {
@@ -71,57 +98,63 @@ namespace NewYearHustle
             return source;
         }
 
-        internal void StartMusic()
+        internal void StartMusic() => Playlist.Start();
+
+        internal void Play(GameSound sound)
         {
-            if (!MusicEnabled || startedTrack || music.clip == null)
+            var (clip, gain) = sounds[sound];
+            if (clip != null && effects.volume > 0)
+                effects.PlayOneShot(clip, gain);
+        }
+
+        internal void PlayClick() => Play(GameSound.Click);
+
+        internal void PlayFootstep()
+        {
+            if (footsteps.clip == null || effects.volume <= 0)
                 return;
 
-            music.Play();
-            startedTrack = true;
+            footsteps.pitch = alternateStep ? 1.06f : 0.96f;
+            alternateStep = !alternateStep;
+            footsteps.volume = effects.volume * StepGain;
+            footsteps.Play();
         }
 
-        internal void ToggleMusic()
+        internal void PlayRoomActivity(GameSound sound)
         {
-            if (TrackCount == 0)
-                return;
-
-            MusicEnabled = !MusicEnabled;
-            if (!MusicEnabled)
-                music.Pause();
-            else if (startedTrack)
-                music.UnPause();
-            else
-                StartMusic();
-
-            PlayerPrefs.SetInt(MusicEnabledPreference, MusicEnabled ? 1 : 0);
-            PlayerPrefs.Save();
+            var (clip, gain) = sounds[sound];
+            roomActivity.Play(clip, gain);
         }
 
-        internal void StepTrack(int direction)
+        internal void SetFridgeRunning(bool isOpen) => fridge.SetActive(isOpen);
+        internal void SetCatPurring(bool isPetting) => cat.SetActive(isPetting);
+
+        internal void StopRoomSounds()
         {
-            if (TrackCount < 2)
-                return;
-
-            trackIndex = (trackIndex + Math.Sign(direction) + TrackCount) % TrackCount;
-            music.Stop();
-            music.clip = tracks[trackIndex];
-            startedTrack = false;
-            StartMusic();
+            fridge.SetActive(false);
+            cat.SetActive(false);
+            roomActivity.SetActive(false);
+            footsteps.Stop();
         }
 
-        internal void PlayClick()
+        internal void Tick(float seconds, bool gameplay, bool incomingCall, float ringPan)
         {
-            if (menuClick != null && effects.volume > 0)
-                effects.PlayOneShot(menuClick);
+            Playlist.Tick();
+            call.SetActive(incomingCall);
+            call.SetPan(ringPan);
+            float volume = effects.volume;
+            fridge.Tick(seconds, volume, gameplay);
+            cat.Tick(seconds, volume, gameplay);
+            roomActivity.Tick(seconds, volume, gameplay);
+            call.Tick(seconds, volume, gameplay);
         }
 
-        internal void PlayNotification()
+        internal void SetEffectsVolume(int volume)
         {
-            if (notification != null && effects.volume > 0)
-                effects.PlayOneShot(notification);
+            SetVolume(effects, EffectsPreference, volume);
+            footsteps.volume = effects.volume * StepGain;
         }
 
-        internal void SetEffectsVolume(int volume) => SetVolume(effects, EffectsPreference, volume);
         internal void SetMusicVolume(int volume) => SetVolume(music, MusicPreference, volume);
 
         private void SetVolume(AudioSource source, string preference, int volume)
@@ -139,6 +172,55 @@ namespace NewYearHustle
 
             PlayerPrefs.Save();
             settingsChanged = false;
+        }
+
+        private sealed class FadingSound
+        {
+            private const float FadeSeconds = 0.14f;
+            private readonly AudioSource source;
+            private float gain;
+            private float level;
+            private bool requested;
+            private bool started;
+
+            internal FadingSound(AudioSource source, AudioClip clip = null, float gain = 0, bool loop = false)
+            {
+                this.source = source;
+                this.gain = gain;
+                source.clip = clip;
+                source.loop = loop;
+            }
+
+            internal void SetActive(bool active) => requested = active;
+
+            internal void SetPan(float pan) => source.panStereo = pan;
+
+            internal void Play(AudioClip clip, float gain)
+            {
+                source.Stop();
+                source.clip = clip;
+                this.gain = gain;
+                level = 0;
+                requested = true;
+                started = false;
+            }
+
+            internal void Tick(float seconds, float volume, bool gameplay)
+            {
+                bool active = requested && gameplay && volume > 0 && source.clip != null;
+                level = Mathf.MoveTowards(level, active ? 1 : 0, seconds / FadeSeconds);
+                source.volume = volume * gain * level;
+                if (active && !started)
+                {
+                    source.Play();
+                    started = true;
+                }
+                else if (!active && level <= 0 && started)
+                {
+                    source.Stop();
+                    started = false;
+                }
+            }
         }
     }
 }

@@ -140,7 +140,7 @@ namespace NewYearHustle
             pointer.triggers[1].callback.AddListener(_ => minimizeTip.gameObject.SetActive(false));
 
             launcher = DesktopUi.Box(root, "StartMenu", 0, 0, root.sizeDelta.x, root.sizeDelta.y);
-            ui.Button(launcher, Color.clear, () => SetLauncher(false), out _, bevel: false);
+            ui.Button(launcher, Color.clear, () => SetLauncher(false), out _, bevel: false, clickSound: false);
             const int menuHeight = 50 + ProgramCount * 43;
             var menu = DesktopUi.Box(launcher, "Programs", 12, top - menuHeight, 226, menuHeight);
             ui.Frame(menu, Palette.Desktop, input: true);
@@ -348,6 +348,9 @@ namespace NewYearHustle
                 tabLabels[OrdersIndex].color = ordersFocused && !pulse ? Palette.White : Palette.Ink;
             }
         }
+
+        internal RectTransform EnergyBounds => energy.rectTransform;
+        internal RectTransform MoodBounds => mood.rectTransform;
 
         internal void RenderTray(Shift shift)
         {

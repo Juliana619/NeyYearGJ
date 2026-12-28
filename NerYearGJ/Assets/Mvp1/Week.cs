@@ -105,18 +105,22 @@ namespace NewYearHustle
 
     internal readonly struct IngredientUnlock
     {
-        internal IngredientUnlock(int day, Generator generator, Item item, string colleague)
+        internal IngredientUnlock(int day, Generator generator, Item item, string colleague, string message, string reply)
         {
             Day = day;
             Generator = generator;
             Item = item;
             Colleague = colleague;
+            Message = message;
+            Reply = reply;
         }
 
         internal int Day { get; }
         internal Generator Generator { get; }
         internal Item Item { get; }
         internal string Colleague { get; }
+        internal string Message { get; }
+        internal string Reply { get; }
     }
 
     internal static class Week
@@ -135,14 +139,31 @@ namespace NewYearHustle
 
         internal static readonly IngredientUnlock[] Unlocks =
         {
-            new IngredientUnlock(26, Generator.People, Item.Plant, "Ирина"),
-            new IngredientUnlock(26, Generator.Materials, Item.Dough, "Нина"),
-            new IngredientUnlock(26, Generator.Materials, Item.Glass, "Саша"),
-            new IngredientUnlock(27, Generator.People, Item.Bird, "Павел"),
-            new IngredientUnlock(27, Generator.Phenomena, Item.Bubbles, "Тамара"),
-            new IngredientUnlock(28, Generator.People, Item.Cat, "Ася"),
-            new IngredientUnlock(29, Generator.Materials, Item.CocoaPowder, "Даша"),
-            new IngredientUnlock(30, Generator.Phenomena, Item.Electricity, "Лена"),
+            new IngredientUnlock(26, Generator.People, Item.Plant, "Ирина",
+                "Я сейчас поливала цветок и поняла, что нам не хватает растений! Добавим?",
+                "отличная идея! Спасибо!"),
+            new IngredientUnlock(26, Generator.Materials, Item.Dough, "Нина",
+                "А давай что-то из теста сделаем? У нас на складе запас завалялся.",
+                "О, я такое люблю, давай :)"),
+            new IngredientUnlock(26, Generator.Materials, Item.Glass, "Саша",
+                "Привет, я тут посмотрел на свой объектив и подумал, почему бы нам не делать что-то из стекла?",
+                "Спасибо! Запишу в идеи."),
+            new IngredientUnlock(27, Generator.People, Item.Bird, "Павел",
+                "Может ты не знаешь, я состою в клубе орнитологов. Почему мы не делаем птиц?",
+                "Птички милые ^_^ добавлю в свои идеи!"),
+            new IngredientUnlock(27, Generator.Phenomena, Item.Bubbles, "Тамара",
+                "Привет. Мы тут с малышами мыльные пузыри дули. Может тебе это как-то поможет с вдохновением...",
+                "А хорошая идея! Фиксирую!"),
+            new IngredientUnlock(28, Generator.People, Item.Cat, "Ася",
+                "Ты подписана на наши соцсети? Там если что кот страничку ведет, он почти наш маскот! Почему мы не делаем ничего с котами?",
+                "Ох, это большое упущение. Сейчас запишу в идеи!"),
+            new IngredientUnlock(29, Generator.Materials, Item.CocoaPowder, "Даша",
+                "Очень я его люблю, Утром с молоком я пью, Но не кофе и не чай, Ну-ка быстро отвечай!",
+                "Ээээ.... какао?"),
+            new IngredientUnlock(30, Generator.Phenomena, Item.Electricity, "Лена",
+                "Привет, ты как? Справляешься? Я сегодня чуть на работу не опоздала, прикинь! " +
+                "Трамвай встал из-за того, что электричество вырубили во всем районе. Эх, тебе не понять, ты-то из дома работаешь...",
+                "Лена, спасибо за идею! Нам определенно не хватало электричества!"),
         };
 
         internal static readonly (Item First, Item Second, Item Product)[] Recipes =
@@ -208,7 +229,7 @@ namespace NewYearHustle
                 "прошли проверку пожаробезопасности", "прошли проверку пожаробезопасности", true),
             new Order(26, 25, Item.FatherFrostFigurine, "Магия вне Хогвартса", "Вера", "Родители и дети",
                 "Звонили обеспокоенные родители, дети просят какого-то зимнего волшебника. Фанфакт: в трубке было слышно, как играет «Матушка-земля».",
-                "зимний волшебник", "зимнего волшебника", false),
+                "волшебник", "волшебника", false),
 
             // 26 декабря
             new Order(19, 26, Item.Lantern, "Свеча на витрину улучшенная", "Саша", "Конкурент IDEA",

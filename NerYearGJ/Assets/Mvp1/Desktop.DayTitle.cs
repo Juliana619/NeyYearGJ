@@ -41,6 +41,9 @@ namespace NewYearHustle
         private void BeginRoomMorning(bool tutorial = false)
         {
             speech.Hide();
+            HideIngredientNotice();
+            HideRecoveryNotice();
+            ClearWorkTutorial();
             room.Close();
             taskbar.SetLauncher(false);
             EventSystem.current?.SetSelectedGameObject(null);
@@ -59,7 +62,12 @@ namespace NewYearHustle
             if (dayTitleRemaining <= 0)
             {
                 dayTitle.gameObject.SetActive(false);
-                room.Open(shift, startRoomTutorial, MorningLines[shift.Day - Week.FirstDay]);
+                bool teachIngredients = shift.Day == IngredientLessonDay && !shift.IsIngredientUnlocked(GlassProposal);
+                if (teachIngredients)
+                    workIntro = WorkIntroStep.MorningRoomCall;
+
+                string greeting = teachIngredients ? MorningCallLine : MorningLines[shift.Day - Week.FirstDay];
+                room.Open(shift, startRoomTutorial, greeting, morningCall: teachIngredients);
                 Refresh();
             }
 

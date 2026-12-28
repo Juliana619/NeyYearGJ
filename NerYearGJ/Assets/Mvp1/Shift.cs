@@ -92,6 +92,7 @@ namespace NewYearHustle
         private const int DeadlineGraceMinutes = 120;
         private const int DeadlineSpacingMinutes = 15;
         private const int MinimumOpenMinutes = 90;
+        private const int MistakeMoodCost = 1;
 
         // Цели темпа смен с 25 по 31 декабря.
         private static readonly int[] GoalMinutesByDay = { 175, 520, 690, 780, 595, 620, 665 };
@@ -267,25 +268,62 @@ namespace NewYearHustle
 
         internal bool IsScheduled(int index) => OrderAt(index).Day == Day;
 
+        internal bool IsCurrentOrder(int index) =>
+            IsScheduled(index) && statuses[index] is OrderStatus.Open or OrderStatus.Overdue;
+
         private void OpenDueOrders()
         {
+            int limit = (Day - Week.FirstDay) switch
+            {
+                0 or 1 => 3,
+                2 => 4,
+                _ => 5
+            };
+            int active = 0;
             for (int i = 0; i < OrderCount; i++)
+            {
+                if (IsCurrentOrder(i))
+                    active++;
+            }
+
+            int waiting = -1;
+            int earliestDelay = int.MaxValue;
+            int elapsed = Minute - StartMinute;
+            for (int i = 0; i < OrderCount && active < limit; i++)
             {
                 if (statuses[i] != OrderStatus.Locked || !IsScheduled(i))
                     continue;
 
                 Order order = OrderAt(i);
-                if (Minute < StartMinute + Week.ArrivalDelay(order.Number))
-                    continue;
-
                 bool ready = Array.TrueForAll(order.Prerequisites,
                     number => statuses[Week.IndexOfOrder(number)] == OrderStatus.Delivered);
                 if (!ready)
                     continue;
 
-                statuses[i] = OrderStatus.Open;
-                deadlines[i] = Math.Max(BaseDeadlines[i], Minute + MinimumOpenMinutes);
+                int delay = Week.ArrivalDelay(order.Number);
+                if (elapsed < delay)
+                {
+                    if (delay < earliestDelay)
+                    {
+                        waiting = i;
+                        earliestDelay = delay;
+                    }
+                    continue;
+                }
+
+                OpenOrder(i);
+                active++;
             }
+
+            // Keep the first day's timed arrival. Later shifts can offer the next order when the queue is empty.
+            if (active == 0 && waiting >= 0 && Day > Week.FirstDay)
+                OpenOrder(waiting);
+        }
+
+        private void OpenOrder(int index)
+        {
+            statuses[index] = OrderStatus.Open;
+            deadlines[index] = Math.Max(BaseDeadlines[index], Minute + MinimumOpenMinutes);
         }
 
         private static int[] BuildDeadlines()
@@ -318,19 +356,7 @@ namespace NewYearHustle
         internal bool HasIngredient(Generator generator, Item item) => supplies[(int)generator].Contains(item);
         internal int OpenIngredientCount(Generator generator) => supplies[(int)generator].Count;
 
-        internal int AvailableUnlockFor(string colleague)
-        {
-            if (Phase == ShiftPhase.Playing)
-            {
-                for (int i = 0; i < Week.Unlocks.Length; i++)
-                {
-                    if (Week.Unlocks[i].Colleague == colleague && Week.Unlocks[i].Day <= Day && !unlockedIngredients[i])
-                        return i;
-                }
-            }
-
-            return -1;
-        }
+        internal bool IsIngredientUnlocked(int index) => unlockedIngredients[index];
 
         internal bool UnlockIngredient(int index)
         {
@@ -422,7 +448,7 @@ namespace NewYearHustle
             move = BoardMove.Rejected;
             Item product = MergeResult(first, second);
             if (product == Item.Empty)
-                return "Для этой пары нет рецепта.";
+                return ApplyMistakeMoodCost("Для этой пары нет рецепта.");
 
             if (Mood >= MergeCost)
                 Mood -= MergeCost;
@@ -452,12 +478,16 @@ namespace NewYearHustle
                 return "Этот заказ уже закрыт.";
 
             Order order = OrderAt(orderIndex);
-            if (board[slot] != order.Product)
-                return order.Tutorial ? $"Для этого заказа нужен предмет «{Name(order.Product)}»."
+            Item item = board[slot];
+            if (item != order.Product)
+            {
+                string message = order.Tutorial ? $"Для этого заказа нужен предмет «{Name(order.Product)}»."
                     : "Этот предмет не подходит для задачи.";
+                return item == Item.Empty ? message : ApplyMistakeMoodCost(message);
+            }
 
             bool late = statuses[orderIndex] == OrderStatus.Overdue;
-            deliveredItems[orderIndex] = board[slot];
+            deliveredItems[orderIndex] = item;
             board[slot] = Item.Empty;
             Occupied--;
             statuses[orderIndex] = OrderStatus.Delivered;
@@ -474,6 +504,13 @@ namespace NewYearHustle
                 OpenDueOrders();
 
             return late ? $"Заказ «{Name(order.Product)}» сдан с опозданием." : $"Заказ «{Name(order.Product)}» сдан.";
+        }
+
+        private string ApplyMistakeMoodCost(string message)
+        {
+            int cost = Math.Min(Mood, MistakeMoodCost);
+            Mood -= cost;
+            return cost > 0 ? $"{message} Настроение -{cost}." : message;
         }
 
         internal string Discard(int slot)
@@ -499,7 +536,7 @@ namespace NewYearHustle
             Energy += energyRecovered;
             Mood += moodRecovered;
             Advance(BreakMinutes);
-            return $"Перерыв занял {BreakMinutes} мин. Энергия +{energyRecovered}, настроение +{moodRecovered}.";
+            return $"Перерыв занял {BreakMinutes} мин.";
         }
 
         internal (int Energy, int Mood) RoomRecovery(RoomActionInfo activity)
@@ -530,8 +567,7 @@ namespace NewYearHustle
                 RoomAction.Pet => "Погладили кота",
                 _ => "Сон"
             };
-            string gain = energy > 0 ? $"Энергия +{energy}" : $"Настроение +{mood}";
-            return $"{outcome} · {activity.Minutes} мин · {gain}";
+            return $"{outcome} · {activity.Minutes} мин";
         }
 
         internal static string RoomRefusal(RoomAction action) => action switch

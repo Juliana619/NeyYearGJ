@@ -9,6 +9,7 @@ namespace NewYearHustle
         private readonly RectTransform bounds;
         private readonly TextMeshProUGUI caption;
         private readonly GameObject advanceHint;
+        private readonly Vector2 home;
         private float hideAt;
         private int shownFrame;
 
@@ -17,6 +18,7 @@ namespace NewYearHustle
         {
             bounds = DesktopUi.Box(parent, speaker == null ? "HeroSpeech" : "LenaSpeech",
                 place.x, place.y, place.width, place.height);
+            home = bounds.anchoredPosition;
             if (speaker != null)
             {
                 var portrait = new PuddlePortrait(ui, bounds, "SpeakerPortrait",
@@ -56,8 +58,11 @@ namespace NewYearHustle
             Hide();
         }
 
-        internal void Show(string message, float seconds = 4, bool advanceOnTap = false)
+        internal void Show(string message, float seconds = 4, bool advanceOnTap = false, bool richText = false,
+            Vector2 offset = default)
         {
+            bounds.anchoredPosition = home + offset;
+            caption.richText = richText;
             caption.text = message;
             advanceHint.SetActive(advanceOnTap);
             caption.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,
@@ -69,6 +74,8 @@ namespace NewYearHustle
         }
 
         internal bool IsVisible => bounds.gameObject.activeSelf;
+
+        internal bool Covers(Vector3 point) => IsVisible && bounds.rect.Contains(bounds.InverseTransformPoint(point));
 
         internal void Tick()
         {

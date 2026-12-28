@@ -68,9 +68,10 @@ namespace NewYearHustle
         private readonly CanvasGroup fade;
         private readonly Vector2 viewSize;
         private readonly Vector2 artScale;
-        private readonly Func<RoomAction, string> applyAction;
+        private readonly Action<RoomAction> applyAction;
         private readonly Action returnToDesktop;
         private readonly Action workMessage;
+        private readonly GameAudio audio;
         private readonly GuideArrow introArrow;
         private readonly GameObject skipIntroButton;
         private readonly Prop fridge;
@@ -95,8 +96,6 @@ namespace NewYearHustle
         private readonly RectTransform tooltip;
         private readonly TextMeshProUGUI tooltipTitle;
         private readonly TextMeshProUGUI tooltipCost;
-        private readonly RectTransform notice;
-        private readonly TextMeshProUGUI noticeText;
         private readonly TextMeshProUGUI resources;
         private readonly RoomSpeech speech;
 
@@ -105,17 +104,18 @@ namespace NewYearHustle
         private IntroStep intro;
 
         private const float ComputerGuideOffsetX = -64;
-        private enum IntroStep { None, Breakfast, Cat, Computer }
+        private enum IntroStep { None, Breakfast, Cat, Computer, MorningCall }
         private Prop destination;
         private RoomAction? doing;
         private Vector2 feet;
         private float clock;
         private float actionTime;
+        private bool bitePlayed;
+        private float nextFootstepAt;
         private float walkTime;
         private int walkFramePair = -1;
         private bool walkMirrored;
         private Prop highlighted;
-        private float noticeUntil;
 
         private sealed class Prop
         {
@@ -138,10 +138,12 @@ namespace NewYearHustle
         internal bool IsOpen => root.gameObject.activeSelf;
         internal bool AwaitingWorkMessage => intro is IntroStep.Breakfast or IntroStep.Cat;
         internal bool FinishingIntro => intro == IntroStep.Computer;
+        internal float ComputerCallPan => Mathf.Clamp((ComputerSeat.x - feet.x) / 600, -0.75f, 0.75f);
 
-        internal RoomView(RectTransform desktop, DesktopUi ui, Func<RoomAction, string> apply,
+        internal RoomView(RectTransform desktop, DesktopUi ui, GameAudio audio, Action<RoomAction> apply,
             Action returnToDesktop, Action pauseGame, Action workMessage, Action skipIntro)
         {
+            this.audio = audio;
             applyAction = apply;
             this.returnToDesktop = returnToDesktop;
             this.workMessage = workMessage;
@@ -193,7 +195,7 @@ namespace NewYearHustle
                 14, TextColor);
 
             var pauseButton = DesktopUi.Box(hud, "Pause", 254, 16, 113, 34);
-            ui.Button(pauseButton, Palette.People, pauseGame, out _);
+            ui.Button(pauseButton, Palette.People, pauseGame, out _, clickSound: false);
             ui.Label(pauseButton, "Caption", "Пауза · Esc", new Rect(4, 2, 105, 30), 14, Palette.Ink, true,
                 TextAlignmentOptions.Center);
 
@@ -201,11 +203,6 @@ namespace NewYearHustle
             HudPanel(ui, status);
             resources = ui.Label(status, "Caption", "", new Rect(11, 4, 315, 26), 14, TextColor, true,
                 TextAlignmentOptions.MidlineRight);
-
-            notice = DesktopUi.Box(hud, "RoomNotice", 16, viewSize.y - 52, 598, 36);
-            HudPanel(ui, notice);
-            noticeText = ui.Label(notice, "Caption", "", new Rect(10, 4, 578, 28), 14, TextColor);
-            noticeText.overflowMode = TextOverflowModes.Ellipsis;
 
             tooltip = DesktopUi.Box(hud, "RoomTooltip", 0, 0, TooltipWidth, TooltipHeight);
             HudPanel(ui, tooltip);
@@ -366,13 +363,15 @@ namespace NewYearHustle
             return texture;
         }
 
-        internal void Open(Shift currentShift, bool tutorial = false, string greeting = null)
+        internal void Open(Shift currentShift, bool tutorial = false, string greeting = null, bool morningCall = false)
         {
             root.gameObject.SetActive(true);
             feet = tutorial || greeting != null ? new Vector2(668, 829) : ComputerSeat + new Vector2(-32, 24);
             DisplayWalking(Vector2.zero, 0);
             Refresh(currentShift);
-            if (tutorial)
+            if (morningCall)
+                ShowIntro(IntroStep.MorningCall, greeting);
+            else if (tutorial)
                 ShowIntro(IntroStep.Breakfast, greeting);
             else if (greeting != null)
                 Speak(greeting);
@@ -381,7 +380,7 @@ namespace NewYearHustle
         private void ShowIntro(IntroStep step, string greeting = null)
         {
             intro = step;
-            skipIntroButton.SetActive(true);
+            skipIntroButton.SetActive(step != IntroStep.MorningCall);
             var target = step switch
             {
                 IntroStep.Breakfast => fridge,
@@ -390,7 +389,7 @@ namespace NewYearHustle
             };
             RectTransform shape = target.Shape.rectTransform;
             float center = (shape.anchoredPosition.x + shape.rect.width / 2) * artScale.x;
-            if (step == IntroStep.Computer)
+            if (step is IntroStep.Computer or IntroStep.MorningCall)
                 center += ComputerGuideOffsetX;
             introArrow.Show(new Vector2(center - GuideArrow.Width / 2, -shape.anchoredPosition.y * artScale.y - 44));
 
@@ -398,21 +397,23 @@ namespace NewYearHustle
                 Speak(greeting ?? "Надо бы позавтракать.");
             else if (step == IntroStep.Cat)
                 Speak("Без настроения и работать не хочется... Котик, я знаю, ты хочешь, чтобы я тебя погладила!");
+            else if (greeting != null)
+                Speak(greeting);
         }
 
-        private Vector2 FaceInHud()
+        private Vector2 SpeechAnchorInHud()
         {
             RectTransform actor = player.rectTransform;
             Rect sprite = actor.rect;
-            Vector3 face = actor.TransformPoint(new Vector3(sprite.center.x, sprite.yMax - sprite.height * 0.19f));
-            Vector3 inHud = hud.InverseTransformPoint(face);
+            Vector3 aboveHead = actor.TransformPoint(new Vector3(sprite.center.x, sprite.yMax - sprite.height * 0.035f));
+            Vector3 inHud = hud.InverseTransformPoint(aboveHead);
             return new Vector2(inHud.x, -inHud.y);
         }
 
         private void Speak(string message)
         {
             ClearObjectFocus();
-            speech.Show(message, FaceInHud());
+            speech.Show(message, SpeechAnchorInHud());
             skipIntroButton.transform.SetAsLastSibling();
         }
 
@@ -434,6 +435,7 @@ namespace NewYearHustle
             {
                 IntroStep.Breakfast => "Надо сначала поесть",
                 IntroStep.Cat => "Хочу гладить котика!",
+                IntroStep.MorningCall => "Сначала надо ответить на звонок.",
                 _ => "Пора работать"
             });
             return false;
@@ -449,20 +451,19 @@ namespace NewYearHustle
             doing = null;
             actionTime = 0;
             ResetWalkCycle();
-            noticeUntil = 0;
             ClearPresentation();
             root.gameObject.SetActive(false);
         }
 
         private void ClearPresentation()
         {
+            audio.StopRoomSounds();
             scene.localScale = new Vector3(artScale.x, artScale.y, 1);
             scene.anchoredPosition = Vector2.zero;
             fade.alpha = 1;
             hud.gameObject.SetActive(true);
             speech.Hide();
             tooltip.gameObject.SetActive(false);
-            notice.gameObject.SetActive(false);
             sleepShade.color = Color.clear;
             shadow.color = ShadowTint;
             movingCat.rectTransform.anchoredPosition = new Vector2(CatCorner.x, -CatCorner.y);
@@ -478,7 +479,11 @@ namespace NewYearHustle
             resources.text = $"{Shift.Clock(shift.Minute)}    Энергия {shift.Energy}/{Shift.MaxEnergy}    Настроение {shift.Mood}/{Shift.MaxMood}";
         }
 
-        internal void DismissSpeechOnInput() => speech.DismissOnInput();
+        internal void DismissSpeechOnInput()
+        {
+            if (intro == IntroStep.None)
+                speech.DismissOnInput();
+        }
 
         internal void Tick(float seconds)
         {
@@ -501,6 +506,7 @@ namespace NewYearHustle
             if (keyboard != null && keyboard.eKey.wasPressedThisFrame && nearest != null)
                 Select(nearest);
 
+            Vector2 previousFeet = feet;
             if (input.sqrMagnitude > 0)
             {
                 destination = null;
@@ -522,15 +528,20 @@ namespace NewYearHustle
                 DisplayWalking(Vector2.zero, seconds);
             }
 
+            if (!doing.HasValue && feet != previousFeet && clock >= nextFootstepAt)
+            {
+                audio.PlayFootstep();
+                nextFootstepAt = clock + StepDuration;
+            }
+
             if (speech.IsVisible)
-                speech.Follow(FaceInHud());
+                speech.Follow(SpeechAnchorInHud());
             if (doing.HasValue || destination?.Action == RoomAction.Computer)
                 return;
 
             Prop focus = hovered ?? nearest;
             SetHighlight(focus);
             DisplayTooltip(focus);
-            notice.gameObject.SetActive(clock < noticeUntil);
         }
 
         private static Vector2 ReadMovement(Keyboard keyboard)
@@ -590,7 +601,8 @@ namespace NewYearHustle
                 Speak(Shift.RoomRefusal(prop.Action));
                 return;
             }
-            speech.Hide();
+            if (intro == IntroStep.None)
+                speech.Hide();
             destination = prop;
             if (prop.Action == RoomAction.Computer)
                 ClearObjectFocus();
@@ -709,7 +721,11 @@ namespace NewYearHustle
             DrawFrame(texture, frame, feet, scale, 0.5f, mirrored, 0);
         }
 
-        private void ResetWalkCycle() => walkFramePair = -1;
+        private void ResetWalkCycle()
+        {
+            walkFramePair = -1;
+            nextFootstepAt = clock;
+        }
 
         private void DrawPlayer(int index, Vector2 bottom, float scale, float center, bool flip = false, float turn = 0) =>
             DrawFrame(atlas, Frames[index], bottom, scale, center, flip, turn);
@@ -731,13 +747,20 @@ namespace NewYearHustle
         {
             doing = prop.Action;
             actionTime = 0;
+            bitePlayed = false;
             destination = null;
             DisplayWalking(Vector2.zero, 0);
-            notice.gameObject.SetActive(false);
             ClearObjectFocus();
             introArrow.Hide();
-            if (doing == RoomAction.Computer)
+            if (prop.Action == RoomAction.Computer)
+            {
                 hud.gameObject.SetActive(false);
+                audio.PlayRoomActivity(GameSound.MonitorZoom);
+            }
+            else if (prop.Action == RoomAction.Sleep)
+            {
+                audio.PlayRoomActivity(GameSound.Bedding);
+            }
         }
 
         private void AnimateAction(RoomAction action)
@@ -778,12 +801,10 @@ namespace NewYearHustle
 
             ClearPresentation();
             DisplayWalking(Vector2.zero, 0);
-            string result = applyAction(action);
+            applyAction(action);
             if (!IsOpen)
                 return;
-            noticeText.text = result;
-            noticeUntil = clock + 2.7f;
-            notice.gameObject.SetActive(true);
+
             if (intro == IntroStep.Breakfast && action == RoomAction.Snack)
                 ShowIntro(IntroStep.Cat);
             else if (intro == IntroStep.Cat && action == RoomAction.Pet)
@@ -797,8 +818,20 @@ namespace NewYearHustle
         private void AnimateSnack(float progress)
         {
             float light = Mathf.Clamp01(progress * 12) * Mathf.Clamp01((1 - progress) * 9);
-            SetFridgeOpen(progress >= 0.06f && progress < 0.94f, light);
+            bool open = progress >= 0.06f && progress < 0.94f;
+            if (open != openFridge.gameObject.activeSelf)
+            {
+                audio.Play(open ? GameSound.FridgeOpen : GameSound.FridgeClose);
+                audio.SetFridgeRunning(open);
+            }
+            SetFridgeOpen(open, light);
+
             bool bite = progress > 0.23f && progress < 0.81f && Mathf.Repeat(progress * 4.1f, 1) > 0.23f;
+            if (bite && !bitePlayed)
+            {
+                bitePlayed = true;
+                audio.PlayRoomActivity(GameSound.Bite);
+            }
             DrawPlayer(bite ? 7 : 6, feet, StandingScale, 0.6f);
             player.color = Color.Lerp(NightTint, FridgeTint, light);
         }
@@ -814,6 +847,7 @@ namespace NewYearHustle
 
         private void AnimatePet(float progress)
         {
+            audio.SetCatPurring(progress >= 0.12f && progress < 0.92f);
             shadow.gameObject.SetActive(false);
             bool stroke = progress > 0.14f && progress < 0.87f && Mathf.Repeat(progress * 3.5f, 1) < 0.58f;
             DrawPlayer(stroke ? 9 : 8, new Vector2(759, 725), 1.51f, stroke ? 0.58f : 0.69f);

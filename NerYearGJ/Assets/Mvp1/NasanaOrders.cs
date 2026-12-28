@@ -59,6 +59,7 @@ namespace NewYearHustle
         private float deliveryAt;
         private float deliveryTop;
         private int expandedOrder = -1;
+        private int guidedOrder = -1;
         private Tab selectedTab;
         private string authorFilter;
         private bool layoutDirty = true;
@@ -178,7 +179,7 @@ namespace NewYearHustle
             hintGuide = ui.Label(details, "HintGuide", "Нажми на подсказку, чтобы закрепить её.",
                 new Rect(12, 0, DescriptionWidth, 20), 14, Palette.Muted).rectTransform;
             var submitBounds = DesktopUi.Box(details, "Submit", 12, 0, 102, 32);
-            submitButton = ui.Button(submitBounds, Palette.People, () => submit(expandedOrder), out _);
+            submitButton = ui.Button(submitBounds, Palette.People, () => submit(expandedOrder), out _, clickSound: false);
             ui.Label(submitBounds, "Caption", "Сдать", new Rect(5, 3, 92, 26), 15,
                 Palette.Ink, true, TextAlignmentOptions.Center);
             dropHint = ui.Label(details, "DropHint", "Можно перетащить предмет на карточку.",
@@ -245,6 +246,12 @@ namespace NewYearHustle
 
             Action showAuthor = () =>
             {
+                if (guidedOrder == index)
+                {
+                    ToggleOrder(index);
+                    return;
+                }
+
                 SelectTab(Tab.Author, row.Brief.Author);
                 changed();
             };
@@ -418,8 +425,8 @@ namespace NewYearHustle
             for (int i = 0; i < rows.Length; i++)
             {
                 OrderRow row = rows[i];
-                bool available = shift.IsScheduled(i) && shift.StatusAt(i) is OrderStatus.Open or OrderStatus.Overdue;
-                if (available && !row.WasAvailable && shift.Minute > Shift.StartMinute)
+                bool available = shift.IsCurrentOrder(i);
+                if (available && !row.WasAvailable && (shift.Minute > Shift.StartMinute || shift.DeliveredToday > 0))
                 {
                     row.ArrivalPending = true;
                     arrived = true;
@@ -538,8 +545,22 @@ namespace NewYearHustle
                 ToggleOrder(expandedOrder);
         }
 
+        internal RectTransform GuideOrder(int index)
+        {
+            SelectTab(Tab.Current);
+            expandedOrder = -1;
+            layoutDirty = true;
+            SetTutorialScrolling(false);
+            guidedOrder = index;
+            changed();
+            ScrollTo(-rows[index].Bounds.anchoredPosition.y);
+            return OrderHeader(index);
+        }
+
         internal void SetTutorialScrolling(bool enabled)
         {
+            if (enabled)
+                guidedOrder = -1;
             scroll.StopMovement();
             scroll.vertical = enabled;
         }
@@ -585,7 +606,7 @@ namespace NewYearHustle
             {
                 OrderRow row = rows[i];
                 OrderStatus status = shift.StatusAt(i);
-                bool current = shift.IsScheduled(i) && status is OrderStatus.Open or OrderStatus.Overdue;
+                bool current = shift.IsCurrentOrder(i);
                 bool completed = status == OrderStatus.Delivered;
                 bool visible = selectedTab switch
                 {

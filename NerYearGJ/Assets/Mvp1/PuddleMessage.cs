@@ -25,6 +25,7 @@ namespace NewYearHustle
         private TextMeshProUGUI linkCaption;
         private Action<int> onReply;
         private int replyCount;
+        private bool fullWidthReply;
         private bool layoutPending;
 
         private sealed class ReplyButton
@@ -34,6 +35,7 @@ namespace NewYearHustle
         }
 
         internal RectTransform LinkBounds { get; private set; }
+        internal RectTransform FirstReplyBounds => replyCount > 0 ? replies[0].Bounds : null;
 
         internal PuddleMessage(DesktopUi ui, ScrollRect feed, string author, string context, string text,
             PortraitArt portrait = default, Action openProfile = null, bool outgoing = false)
@@ -77,10 +79,11 @@ namespace NewYearHustle
             Layout();
         }
 
-        internal void SetReplies(string[] options, Action<int> selected)
+        internal void SetReplies(string[] options, Action<int> selected, bool fullWidth = false)
         {
             onReply = selected;
             replyCount = options.Length;
+            fullWidthReply = fullWidth && replyCount == 1;
             for (int i = 0; i < replyCount; i++)
             {
                 if (i == replies.Count)
@@ -116,6 +119,21 @@ namespace NewYearHustle
             Layout();
         }
 
+        internal void SetIngredientPreview(Item item, ItemArt art)
+        {
+            float previewWidth = Mathf.Min(width, 232);
+            attachment = DesktopUi.Box(surface, "IngredientPreview", left, 0, previewWidth, 67);
+            ui.Frame(attachment, Palette.Empty, inset: true);
+            var tile = DesktopUi.Box(attachment, "ItemTile", 7, 7, 53, 53);
+            ui.Frame(tile, Palette.ItemColor(item));
+            var image = ui.Panel(DesktopUi.Box(tile, "Icon", 7, 7, 39, 39), Color.white);
+            art.Render(image, item);
+            var name = ui.ReadingLabel(attachment, "Name", Shift.Name(item),
+                new Rect(71, 8, previewWidth - 80, 51), 16, Palette.Ink, true);
+            name.textWrappingMode = TextWrappingModes.Normal;
+            Layout();
+        }
+
         internal void SetAttachment(DesktopPicture picture, bool saved, Action save)
         {
             attachment = DesktopUi.Box(surface, "Attachment", left, 0, width, 86);
@@ -127,7 +145,7 @@ namespace NewYearHustle
 
             const float saveWidth = 183;
             RectTransform button = DesktopUi.Box(attachment, "SavePicture", 148, 42, saveWidth, 34);
-            saveButton = ui.Button(button, Palette.People, save, out _);
+            saveButton = ui.Button(button, Palette.People, save, out _, clickSound: false);
             saveCaption = ui.ReadingLabel(button, "Caption", "", new Rect(4, 2, saveWidth - 8, 30),
                 14, Palette.Ink, alignment: TextAlignmentOptions.Center);
             SetSaved(saved);
@@ -175,7 +193,7 @@ namespace NewYearHustle
                 bottom += attachment.sizeDelta.y;
             }
 
-            float columnWidth = (width - Gap) / 2;
+            float columnWidth = fullWidthReply ? width : (width - Gap) / 2;
             for (int i = 0; i < replyCount; i += 2)
             {
                 bottom += Gap;

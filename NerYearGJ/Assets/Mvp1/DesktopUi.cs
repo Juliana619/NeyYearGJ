@@ -44,12 +44,14 @@ namespace NewYearHustle
         private readonly TMP_FontAsset font;
         private readonly TMP_FontAsset displayFont;
         private readonly TMP_FontAsset readingFont;
+        private readonly Action playClick;
 
-        internal DesktopUi(TMP_FontAsset font, TMP_FontAsset displayFont, TMP_FontAsset readingFont)
+        internal DesktopUi(TMP_FontAsset font, TMP_FontAsset displayFont, TMP_FontAsset readingFont, Action playClick)
         {
             this.font = font;
             this.displayFont = displayFont != null ? displayFont : font;
             this.readingFont = readingFont != null ? readingFont : font;
+            this.playClick = playClick;
         }
 
         internal static RectTransform Box(Transform parent, string name, float x, float y, float width, float height)
@@ -210,7 +212,7 @@ namespace NewYearHustle
         }
 
         internal UnityEngine.UI.Button Button(RectTransform rect, Color color, Action pressed, out UnityEngine.UI.Image image,
-            bool bevel = true)
+            bool bevel = true, bool clickSound = true)
         {
             image = bevel ? Frame(rect, color, input: true) : Panel(rect, color, input: true);
             var button = rect.gameObject.AddComponent<UnityEngine.UI.Button>();
@@ -224,7 +226,12 @@ namespace NewYearHustle
             colors.disabledColor = new Color32(205, 215, 210, 255);
             colors.fadeDuration = 0.06f;
             button.colors = colors;
-            button.onClick.AddListener(() => pressed());
+            button.onClick.AddListener(() =>
+            {
+                if (clickSound)
+                    playClick();
+                pressed();
+            });
             return button;
         }
     }

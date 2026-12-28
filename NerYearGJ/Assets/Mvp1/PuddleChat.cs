@@ -141,20 +141,23 @@ namespace NewYearHustle
 
         private readonly DesktopUi ui;
         private readonly ColleaguePortraits portraits;
+        private readonly GameAudio audio;
+        private readonly ItemArt itemArt;
         private readonly Action changed;
         private readonly DesktopPictures pictures;
         private readonly Action<DesktopPicture> pictureSaved;
         private readonly Action downloadDoska;
         private readonly Action<int> hintGiven;
+        private readonly Action<int> ingredientAccepted;
         private readonly Dictionary<string, Colleague> colleagues = new();
         private readonly Post[] posts = new Post[Agenda.Length];
-        private readonly bool[] ingredientNotices = new bool[Week.Unlocks.Length];
+        private readonly PuddleMessage[] ingredientPosts = new PuddleMessage[Week.Unlocks.Length];
         private readonly HelpTask[] tasks = new HelpTask[Shift.OrderCount];
         private readonly PuddlePortrait dialogPortrait;
         private readonly TextMeshProUGUI dialogName;
         private readonly TextMeshProUGUI dialogStatus;
         private readonly Button dialogHelp;
-        private readonly TextMeshProUGUI dialogActionCaption;
+        private readonly ScrollRect contacts;
         private readonly GameObject emptyDialog;
         private readonly GameObject newestButton;
         private readonly GameObject overlay;
@@ -171,6 +174,7 @@ namespace NewYearHustle
         private Shift shift;
         private Colleague selected;
         private Colleague profile;
+        private Colleague guidedContact;
         private int arrived;
         private DayStart dayStart;
         private PuddleMessage bossReply;
@@ -179,7 +183,7 @@ namespace NewYearHustle
         {
             internal int Arrived;
             internal Colleague Selected;
-            internal bool[] Notices;
+            internal PuddleMessage[] IngredientPosts;
             internal bool[] SecondHints;
             internal (bool Ringing, bool Answered, bool Declined)[] Posts;
             internal readonly List<ContactStart> Contacts = new();
@@ -226,16 +230,20 @@ namespace NewYearHustle
             }
         }
 
-        internal PuddleChat(RectTransform content, DesktopUi ui, ColleaguePortraits portraits, Action changed, DesktopPictures pictures,
-            Action<DesktopPicture> pictureSaved, Action downloadDoska, Action<int> hintGiven)
+        internal PuddleChat(RectTransform content, DesktopUi ui, ColleaguePortraits portraits, GameAudio audio,
+            ItemArt itemArt, Action changed, DesktopPictures pictures, Action<DesktopPicture> pictureSaved,
+            Action downloadDoska, Action<int> hintGiven, Action<int> ingredientAccepted)
         {
             this.ui = ui;
             this.portraits = portraits;
+            this.audio = audio;
+            this.itemArt = itemArt;
             this.changed = changed;
             this.pictures = pictures;
             this.pictureSaved = pictureSaved;
             this.downloadDoska = downloadDoska;
             this.hintGiven = hintGiven;
+            this.ingredientAccepted = ingredientAccepted;
 
             foreach (var entry in Agenda)
                 GetColleague(entry.Author);
@@ -261,7 +269,7 @@ namespace NewYearHustle
             ui.Frame(sidebarHeader, Palette.Desktop);
             ui.ReadingLabel(sidebarHeader, "Caption", "Личные сообщения", new Rect(11, 4, sidebarWidth - 22, 34),
                 17, Palette.Ink, true);
-            ScrollRect contacts = ui.ScrollList(DesktopUi.Box(sidebar, "Contacts", 0, 49, sidebarWidth, bodyHeight - 49));
+            contacts = ui.ScrollList(DesktopUi.Box(sidebar, "Contacts", 0, 49, sidebarWidth, bodyHeight - 49));
 
             var header = DesktopUi.Box(content, "ChatHeader", dialogLeft, top, dialogWidth, 54);
             ui.Frame(header, Palette.PineLight);
@@ -273,8 +281,8 @@ namespace NewYearHustle
                 13, Palette.Empty);
 
             var helpInDialog = DesktopUi.Box(header, "RequestHelp", dialogWidth - 163, 12, 153, 30);
-            dialogHelp = ui.Button(helpInDialog, Palette.People, UseDialogAction, out _);
-            dialogActionCaption = ui.ReadingLabel(helpInDialog, "Caption", "", new Rect(4, 2, 145, 26), 14, Palette.Ink, true,
+            dialogHelp = ui.Button(helpInDialog, Palette.People, () => RequestHelp(selected), out _);
+            ui.ReadingLabel(helpInDialog, "Caption", "Помоги с задачей", new Rect(4, 2, 145, 26), 14, Palette.Ink, true,
                 TextAlignmentOptions.Center);
 
             var jump = DesktopUi.Box(header, "Newest", dialogWidth - 257, 12, 86, 30);
@@ -287,11 +295,8 @@ namespace NewYearHustle
             var conversations = DesktopUi.Box(content, "Conversations", dialogLeft, top + 61, dialogWidth, bodyHeight - 61);
             foreach (Colleague contact in colleagues.Values)
             {
-                contact.Row = new ContactRow(ui, contacts, contact, () =>
-                {
-                    SelectConversation(contact);
-                    changed();
-                }, () => OpenProfile(contact));
+                contact.Row = new ContactRow(ui, contacts, contact, () => OpenConversation(contact),
+                    () => ClickContactPortrait(contact));
 
                 contact.Feed = ui.ScrollList(DesktopUi.Box(conversations, contact.Name, 0, 0,
                     conversations.rect.width, conversations.rect.height));
@@ -421,8 +426,9 @@ namespace NewYearHustle
 
         internal void Reset()
         {
+            ClearIngredientGuide();
             Array.Clear(posts, 0, posts.Length);
-            Array.Clear(ingredientNotices, 0, ingredientNotices.Length);
+            Array.Clear(ingredientPosts, 0, ingredientPosts.Length);
             arrived = 0;
             dayStart = null;
             bossReply = null;
@@ -459,7 +465,7 @@ namespace NewYearHustle
             {
                 Arrived = arrived,
                 Selected = selected,
-                Notices = (bool[])ingredientNotices.Clone(),
+                IngredientPosts = (PuddleMessage[])ingredientPosts.Clone(),
                 SecondHints = Array.ConvertAll(tasks, task => task.UseSecondIngredient),
                 Posts = new (bool, bool, bool)[arrived]
             };
@@ -492,7 +498,12 @@ namespace NewYearHustle
             }
             Array.Clear(posts, dayStart.Arrived, posts.Length - dayStart.Arrived);
             arrived = dayStart.Arrived;
-            dayStart.Notices.CopyTo(ingredientNotices, 0);
+            dayStart.IngredientPosts.CopyTo(ingredientPosts, 0);
+            for (int i = 0; i < ingredientPosts.Length; i++)
+            {
+                if (ingredientPosts[i] != null)
+                    SetIngredientReply(i);
+            }
             for (int i = 0; i < tasks.Length; i++)
                 tasks[i].UseSecondIngredient = dayStart.SecondHints[i];
             SelectConversation(dayStart.Selected);
@@ -512,6 +523,55 @@ namespace NewYearHustle
             lena.Unread++;
             lena.ScrollToLatest = true;
             SelectConversation(lena);
+            audio.Play(GameSound.Message);
+        }
+
+        internal void PrepareIngredientGuide() => SelectConversation(colleagues["Лена"]);
+
+        internal RectTransform GuideIngredientContact(int index)
+        {
+            guidedContact = colleagues[Week.Unlocks[index].Colleague];
+            contacts.vertical = false;
+            RectTransform target = guidedContact.Row.Bounds;
+            Reveal(contacts, target);
+            return target;
+        }
+
+        internal RectTransform GuideIngredientReply(int index)
+        {
+            if (selected != guidedContact)
+                return null;
+
+            RectTransform reply = ingredientPosts[index]?.FirstReplyBounds;
+            if (reply == null || !reply.gameObject.activeInHierarchy)
+                return null;
+
+            selected.Feed.vertical = false;
+            Reveal(selected.Feed, reply);
+            return reply;
+        }
+
+        internal void ClearIngredientGuide()
+        {
+            contacts.vertical = true;
+            if (guidedContact != null)
+            {
+                guidedContact.Feed.vertical = true;
+                guidedContact = null;
+            }
+        }
+
+        private static void Reveal(ScrollRect scroll, RectTransform target)
+        {
+            scroll.StopMovement();
+            LayoutRebuilder.ForceRebuildLayoutImmediate(scroll.content);
+            RectTransform viewport = scroll.viewport;
+            Rect area = target.rect;
+            float top = viewport.InverseTransformPoint(target.TransformPoint(0, area.yMax, 0)).y;
+            float bottom = viewport.InverseTransformPoint(target.TransformPoint(0, area.yMin, 0)).y;
+            float adjustment = top > viewport.rect.yMax ? viewport.rect.yMax - top : Mathf.Max(0, viewport.rect.yMin - bottom);
+            float offset = Mathf.Clamp(scroll.content.anchoredPosition.y + adjustment, 0, FeedBottom(scroll));
+            scroll.content.anchoredPosition = new Vector2(0, offset);
         }
 
         internal bool Advance(Shift currentShift)
@@ -526,7 +586,7 @@ namespace NewYearHustle
                     break;
 
                 int index = arrived++;
-                newMessages = true;
+                newMessages |= !entry.Call;
                 Colleague contact = colleagues[entry.Author];
                 newCall |= entry.Call;
 
@@ -544,22 +604,25 @@ namespace NewYearHustle
             for (int i = 0; i < Week.Unlocks.Length; i++)
             {
                 IngredientUnlock unlock = Week.Unlocks[i];
-                if (ingredientNotices[i] || unlock.Day > shift.Day)
+                if (ingredientPosts[i] != null || unlock.Day > shift.Day)
                     continue;
 
                 Colleague contact = colleagues[unlock.Colleague];
-                AddMessage(contact, contact.Name, shift.Minute,
-                    $"В запасах есть «{Shift.Name(unlock.Item)}». Нажми «Открыть предмет», и он появится в генераторе.");
+                PuddleMessage message = AddMessage(contact, contact.Name, shift.Minute, unlock.Message);
+                message.SetIngredientPreview(unlock.Item, itemArt);
+                ingredientPosts[i] = message;
+                SetIngredientReply(i);
                 contact.Unread++;
-                ingredientNotices[i] = true;
                 newMessages = true;
             }
 
-            if (newMessages)
+            if (newMessages || newCall)
             {
                 RefreshContactList();
                 RefreshFeed();
             }
+            if (newMessages)
+                audio.Play(GameSound.Message);
             return newCall;
         }
 
@@ -702,6 +765,20 @@ namespace NewYearHustle
         private void AddOwnMessage(Colleague contact, string text) =>
             AddMessage(contact, "Ты", shift.Minute, text, outgoing: true);
 
+        private void OpenConversation(Colleague contact)
+        {
+            SelectConversation(contact);
+            changed();
+        }
+
+        private void ClickContactPortrait(Colleague contact)
+        {
+            if (contact == guidedContact)
+                OpenConversation(contact);
+            else
+                OpenProfile(contact);
+        }
+
         private void SelectConversation(Colleague contact)
         {
             if (WaitingForBossReply && contact.Name != BossName)
@@ -733,31 +810,33 @@ namespace NewYearHustle
             bool busy = selected.BusyUntil > 0;
             dialogStatus.text = WaitingForBossReply ? "Нужен ответ" : busy ? "Занят" : "На связи";
             dialogStatus.color = WaitingForBossReply || busy ? Palette.Gold : Palette.Empty;
-            bool canUnlock = (shift?.AvailableUnlockFor(selected.Name) ?? -1) >= 0;
-            dialogActionCaption.text = canUnlock ? "Открыть предмет" : "Помоги с задачей";
             dialogHelp.gameObject.SetActive(selected.Name != BossName);
-            dialogHelp.interactable = canUnlock || HasHelpTask(selected);
+            dialogHelp.interactable = HasHelpTask(selected);
         }
 
-        private void UseDialogAction()
+        private void SetIngredientReply(int index)
         {
-            if (selected.Name == BossName)
+            PuddleMessage post = ingredientPosts[index];
+            if (shift.IsIngredientUnlocked(index))
+                post.SetReplies(Array.Empty<string>(), null);
+            else
+                post.SetReplies(new[] { Week.Unlocks[index].Reply }, _ => ReplyToIngredient(index), fullWidth: true);
+        }
+
+        private void ReplyToIngredient(int index)
+        {
+            IngredientUnlock proposal = Week.Unlocks[index];
+            Colleague contact = colleagues[proposal.Colleague];
+            if (selected != contact || WaitingForBossReply || !shift.UnlockIngredient(index))
                 return;
 
-            int index = shift?.AvailableUnlockFor(selected.Name) ?? -1;
-            if (index < 0)
-            {
-                RequestHelp(selected);
-                return;
-            }
-
-            if (!shift.UnlockIngredient(index))
-                return;
-
-            string item = Shift.Name(Week.Unlocks[index].Item);
-            AddOwnMessage(selected, $"Добавь «{item}» в генератор.");
-            AddMessage(selected, selected.Name, shift.Minute, $"Готово. «{item}» теперь есть в генераторе.");
-            ReturnToConversation(selected);
+            SetIngredientReply(index);
+            AddOwnMessage(contact, proposal.Reply);
+            contact.ScrollToLatest = true;
+            RefreshContactList();
+            RefreshFeed();
+            changed();
+            ingredientAccepted(index);
         }
 
         private static float FeedBottom(ScrollRect feed) => Mathf.Max(0, feed.content.rect.height - feed.viewport.rect.height);
@@ -929,6 +1008,7 @@ namespace NewYearHustle
         {
             contact.ScrollToLatest = true;
             SelectConversation(contact);
+            audio.Play(GameSound.Message);
             changed();
         }
     }

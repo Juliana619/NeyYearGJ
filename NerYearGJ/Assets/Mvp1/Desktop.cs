@@ -53,6 +53,7 @@ namespace NewYearHustle
         private RectTransform root;
         private RectTransform workspace;
         private RectTransform trash;
+        private RectTransform ideasButton;
         private RectTransform ghost;
         private UnityEngine.UI.Image ghostColor;
         private UnityEngine.UI.Image ghostIcon;
@@ -92,6 +93,7 @@ namespace NewYearHustle
         {
             internal RectTransform Bounds;
             internal UnityEngine.UI.Image Icon;
+            internal TextMeshProUGUI UnknownIcon;
             internal TextMeshProUGUI Caption;
             internal TextMeshProUGUI Info;
             internal UnityEngine.UI.Image Background;
@@ -102,7 +104,8 @@ namespace NewYearHustle
             if (font == null)
                 throw new InvalidOperationException("The desktop requires a Cyrillic TMP font asset.");
 
-            ui = new DesktopUi(font, displayFont, readingFont);
+            audio = new GameAudio(transform);
+            ui = new DesktopUi(font, displayFont, readingFont, audio.PlayClick);
             itemArt = new ItemArt(itemSprites);
             portraits = new ColleaguePortraits();
             pictures = new DesktopPictures();
@@ -115,17 +118,18 @@ namespace NewYearHustle
             BuildGeneratorHelp();
             BuildCatalog();
             BuildFeedback();
+            BuildIngredientNotice();
+            BuildRecoveryNotice();
             BuildGhost();
             BuildTooltip();
             speech = new HeroSpeech(root, ui, new Rect(338, WorkHeight - 106, 484, 92));
             taskbar = new DesktopTaskbar(root, ui, ClickTaskbarTab, window => ChangeWindow(window, WindowState.Open),
                 () => Apply(shift.TakeBreak), MinimizeAll);
-            room = new RoomView(root, ui, DoRoomAction, CloseRoom, PauseGame, NotifyWorkMessage, SkipIntro);
+            room = new RoomView(root, ui, audio, DoRoomAction, CloseRoom, PauseGame, NotifyWorkMessage, SkipIntro);
             BuildOverlay();
             bossGate = DesktopUi.Box(root, "BossGate", 0, 0, Width, Height);
             ui.Panel(bossGate, Palette.Scrim, input: true);
             bossGate.gameObject.SetActive(false);
-            audio = new GameAudio(transform);
             BuildMusicPlayer();
             BuildDayTitle();
             menu = new GameMenu(root, ui, audio, StartShift, LeaveShift, QuitGame);
@@ -218,7 +222,7 @@ namespace NewYearHustle
                 Generator kind = (Generator)i;
                 float x = 20 + i * 262;
                 var button = DesktopUi.Box(board, kind.ToString(), x, 67, 214, 57);
-                supplyButtons[i] = ui.Button(button, supplyColors[i], () => DrawItem(kind), out _);
+                supplyButtons[i] = ui.Button(button, supplyColors[i], () => DrawItem(kind), out _, clickSound: false);
                 ui.Label(button, "Generator", GeneratorNames[i], new Rect(12, 4, 192, 20), 13, Palette.Muted);
                 supplyNames[i] = ui.Label(button, "Availability", "", new Rect(12, 22, 192, 29), 19, Palette.Ink, true);
                 supplyNames[i].enableAutoSizing = true;
@@ -250,13 +254,13 @@ namespace NewYearHustle
             }
 
             trash = DesktopUi.Box(board, "Trash", 20, WorkHeight - 44, 136, 34);
-            ui.Button(trash, Palette.Empty, ClickTrash, out _);
+            ui.Button(trash, Palette.Empty, ClickTrash, out _, clickSound: false);
             ui.Label(trash, "Caption", "Корзина", new Rect(8, 3, 120, 28), 16, Palette.Ink, true,
                 TextAlignmentOptions.Center);
             trashArrow = new GuideArrow(trash, ui, "TrashArrow");
-            var ideas = DesktopUi.Box(board, "MyIdeas", 164, WorkHeight - 44, 168, 34);
-            ui.Button(ideas, Palette.People, OpenCatalog, out _);
-            ui.Label(ideas, "Caption", "Мои придумки", new Rect(8, 3, 152, 28), 16, Palette.Ink, true,
+            ideasButton = DesktopUi.Box(board, "MyIdeas", 164, WorkHeight - 44, 168, 34);
+            ui.Button(ideasButton, Palette.People, OpenCatalog, out _);
+            ui.Label(ideasButton, "Caption", "Мои придумки", new Rect(8, 3, 152, 28), 16, Palette.Ink, true,
                 TextAlignmentOptions.Center);
             mergeCost = ui.Label(board, "MergeCost", "", new Rect(408, WorkHeight - 44, 390, 34),
                 14, Palette.Muted, alignment: TextAlignmentOptions.MidlineRight);
@@ -275,11 +279,11 @@ namespace NewYearHustle
         private void BuildPuddle()
         {
             RectTransform content = BuildWindow(WindowId.Puddle, new Rect(454, 82, 804, 510));
-            chat = new PuddleChat(content, ui, portraits, () =>
+            chat = new PuddleChat(content, ui, portraits, audio, itemArt, () =>
             {
                 FocusWindow(WindowId.Puddle);
                 Refresh();
-            }, pictures, PictureSaved, DownloadDoska, OnTutorialHintGiven);
+            }, pictures, PictureSaved, DownloadDoska, OnTutorialHintGiven, ShowIngredientNotice);
             chat.Reset();
         }
 
@@ -291,14 +295,15 @@ namespace NewYearHustle
 
         private void BuildMusicPlayer()
         {
-            RectTransform content = BuildWindow(WindowId.Player, new Rect(898, 384, 340, 183), allowMaximize: false);
-            player = new MusicPlayer(content, ui, audio, () => FocusWindow(WindowId.Player));
+            RectTransform content = BuildWindow(WindowId.Player, new Rect(874, 44, 388, 562), allowMaximize: false);
+            player = new MusicPlayer(content, ui, audio.Playlist, () => FocusWindow(WindowId.Player));
         }
 
         private void PictureSaved(DesktopPicture picture)
         {
             pictureFolder.Refresh();
             feedback.text = $"«{picture.Title}» теперь в папке «Картинки».";
+            audio.Play(GameSound.PictureSaved);
         }
 
         private void SetWallpaper(DesktopPicture picture)
@@ -322,9 +327,16 @@ namespace NewYearHustle
         private void OpenCatalog()
         {
             CloseGeneratorHelp();
-            catalogWindow.SetState(WindowState.Open);
+            bool guided = workIntro == WorkIntroStep.MorningIdeasButton;
+            if (guided)
+                catalogWindow.Reset(WindowState.Open);
+            else
+                catalogWindow.SetState(WindowState.Open);
+
             catalog.Render(shift);
             FocusCatalog();
+            if (guided)
+                ShowIdeasHint();
         }
 
         private void CloseCatalog()
@@ -365,6 +377,8 @@ namespace NewYearHustle
                 var tile = DesktopUi.Box(card, "Tile", 24, 1, 62, 62);
                 ui.Frame(tile, Palette.Empty, inset: true);
                 var icon = ui.Panel(DesktopUi.Box(tile, "Icon", 9, 9, 44, 44), Color.white);
+                var unknown = ui.Label(tile, "Unknown", "?", new Rect(2, 2, 58, 58), 29, Palette.Muted,
+                    true, TextAlignmentOptions.Center);
                 var caption = ui.Label(card, "Name", "", new Rect(3, 63, 104, 26), 13, Palette.Ink, true,
                     TextAlignmentOptions.Center);
                 caption.textWrappingMode = TextWrappingModes.Normal;
@@ -375,7 +389,8 @@ namespace NewYearHustle
                     alignment: TextAlignmentOptions.Center);
                 helpTiles[i] = new HelpTile
                 {
-                    Bounds = card, Icon = icon, Caption = caption, Info = info, Background = background
+                    Bounds = card, Icon = icon, UnknownIcon = unknown, Caption = caption,
+                    Info = info, Background = background
                 };
             }
 
@@ -409,18 +424,12 @@ namespace NewYearHustle
                 DesktopUi.Place(tile.Bounds, new Rect(left + i % PickerColumns * PickerTileWidth,
                     70 + row * PickerTileHeight, PickerTileWidth - 4, PickerTileHeight - 4));
                 Item item = shownItems[i];
-                itemArt.Render(tile.Icon, item);
-                tile.Caption.text = Shift.Name(item);
-
                 bool available = shift.HasIngredient(shownGenerator, item);
+                itemArt.Render(tile.Icon, available ? item : Item.Empty);
+                tile.UnknownIcon.gameObject.SetActive(!available);
+                tile.Caption.text = available ? Shift.Name(item) : "???";
+                tile.Info.text = available ? "Открыт" : "Недоступно";
                 tile.Background.color = available ? Palette.People : Palette.Empty;
-                if (available)
-                    tile.Info.text = "Открыт";
-                else
-                {
-                    IngredientUnlock unlock = Array.Find(Week.Unlocks, entry => entry.Item == item);
-                    tile.Info.text = shift.Day < unlock.Day ? $"С {unlock.Day} дек." : $"{unlock.Colleague} · Puddle";
-                }
             }
         }
 
@@ -448,7 +457,7 @@ namespace NewYearHustle
             feedback.overflowMode = TextOverflowModes.Ellipsis;
 
             endWorkday = DesktopUi.Box(panel, "EndWorkday", Width - 578, 3, 257, 32);
-            ui.Button(endWorkday, Palette.Gold, ClickEndWorkday, out _);
+            ui.Button(endWorkday, Palette.Gold, ClickEndWorkday, out _, clickSound: false);
             endWorkdayUnavailable = DesktopUi.Box(endWorkday, "Unavailable", 0, 0, 257, 32);
             ui.Frame(endWorkdayUnavailable, new Color32(211, 215, 213, 255), inset: true);
             endWorkdayCaption = ui.DisplayLabel(endWorkday, "Caption", "Завершить рабочий день",
@@ -459,14 +468,14 @@ namespace NewYearHustle
             ui.Label(roomButton, "Caption", "Встать из-за ПК", new Rect(5, 2, 174, 28), 15, Palette.Ink, true,
                 TextAlignmentOptions.Center);
             var pauseButton = DesktopUi.Box(panel, "Pause", Width - 121, 3, 113, 32);
-            ui.Button(pauseButton, Palette.Empty, PauseGame, out _);
+            ui.Button(pauseButton, Palette.Empty, PauseGame, out _, clickSound: false);
             ui.Label(pauseButton, "Caption", "Пауза · Esc", new Rect(4, 2, 105, 28), 14, Palette.Ink, true,
                 TextAlignmentOptions.Center);
         }
 
         private void PauseGame()
         {
-            if (!menu.IsPlaying || chat.WaitingForBossReply)
+            if (!menu.IsPlaying || chat.WaitingForBossReply || workIntro == WorkIntroStep.MorningIncomingCall)
                 return;
 
             ClearTooltip();
@@ -483,6 +492,8 @@ namespace NewYearHustle
         private void LeaveShift()
         {
             dayTitle.gameObject.SetActive(false);
+            HideIngredientNotice();
+            HideRecoveryNotice();
             ClearWorkTutorial();
             room.Close();
             ClearHeldItem();
@@ -512,16 +523,14 @@ namespace NewYearHustle
             taskbar.SetLauncher(false);
             EventSystem.current?.SetSelectedGameObject(null);
             speech.Hide();
+            HideIngredientNotice();
+            HideRecoveryNotice();
             ClearWorkTutorial();
             room.Open(shift);
             Refresh();
         }
 
-        private void NotifyWorkMessage()
-        {
-            audio.PlayNotification();
-            RefreshWithChat("Новое сообщение в Puddle.");
-        }
+        private void NotifyWorkMessage() => RefreshWithChat("Новое сообщение в Puddle.");
 
         private void SkipIntro()
         {
@@ -536,15 +545,22 @@ namespace NewYearHustle
         {
             bool startingWork = room.FinishingIntro;
             room.Close();
+            HideRecoveryNotice();
             ClearTooltip();
+            if (workIntro == WorkIntroStep.MorningRoomCall)
+            {
+                BeginMorningCallPopup();
+                return;
+            }
+
             Refresh();
             if (startingWork)
                 BeginWorkTutorial();
         }
 
-        private string DoRoomAction(RoomAction action)
+        private void DoRoomAction(RoomAction action)
         {
-            return Apply(() =>
+            Apply(() =>
             {
                 string result = shift.DoRoomAction(action);
                 if (shift.Phase != ShiftPhase.Playing)
@@ -620,6 +636,8 @@ namespace NewYearHustle
             speech.Tick();
             trashArrow.Tick();
             endWorkdayArrow.Tick();
+            TickIngredientNotice();
+            TickRecoveryNotice();
             room.Tick(Time.deltaTime);
             TickWorkTutorial();
             nasana.TickFeedback();
@@ -637,6 +655,11 @@ namespace NewYearHustle
 
         private void LateUpdate()
         {
+            bool gameplay = menu.IsPlaying && shift.Phase == ShiftPhase.Playing && !dayTitle.gameObject.activeSelf;
+            bool callInRoom = workIntro == WorkIntroStep.MorningRoomCall;
+            bool tutorialCall = workIntro is WorkIntroStep.IncomingCall or WorkIntroStep.MorningIncomingCall;
+            audio.Tick(Time.unscaledDeltaTime, gameplay, callInRoom || tutorialCall || chat.HasIncomingCall,
+                callInRoom ? room.ComputerCallPan : 0);
             if (!DialogueInputReceived())
                 return;
 
@@ -744,9 +767,15 @@ namespace NewYearHustle
         private void ClickEndWorkday()
         {
             if (shift.CanAdvanceDay)
+            {
+                audio.Play(GameSound.EndWorkday);
                 AdvanceDay();
+            }
             else if (shift.Phase == ShiftPhase.Playing && shift.DeliveredToday < shift.OrdersToday)
+            {
+                audio.PlayClick();
                 speech.Show("Я не могу закончить работу, у меня еще остались задачи :(");
+            }
         }
 
         private void AdvanceDay()
@@ -780,6 +809,7 @@ namespace NewYearHustle
 
         private void ResetWindows(bool forTutorial = false)
         {
+            HideRecoveryNotice();
             ClearWorkTutorial();
             endWorkdayArrow.Hide();
             ClearOrderNotices();
@@ -926,7 +956,9 @@ namespace NewYearHustle
         {
             FocusWindow(WindowId.Board);
             bool tired = shift.Phase == ShiftPhase.Playing && shift.Energy == 0;
+            int occupied = shift.Occupied;
             Apply(() => shift.Draw(generator));
+            audio.Play(shift.Occupied > occupied ? GameSound.ItemDrawn : GameSound.Click);
             if (tired)
                 speech.Show(HeroSpeech.Tired);
 
@@ -1009,7 +1041,7 @@ namespace NewYearHustle
             {
                 if (RectTransformUtility.RectangleContainsScreenPoint(trash, position))
                 {
-                    Apply(() => shift.Discard(from));
+                    DiscardItem(from);
                     return;
                 }
 
@@ -1053,7 +1085,16 @@ namespace NewYearHustle
             BoardMove move = BoardMove.None;
             Apply(() => shift.MoveOrMerge(from, to, out move));
             if (move is BoardMove.Merged or BoardMove.Rejected or BoardMove.Exhausted)
-                cells[to].PlayMergeFeedback(move == BoardMove.Merged);
+            {
+                bool merged = move == BoardMove.Merged;
+                cells[to].PlayMergeFeedback(merged);
+                audio.Play(merged ? GameSound.MergeSucceeded : GameSound.MergeRejected);
+            }
+            else if (move == BoardMove.Moved)
+            {
+                audio.Play(GameSound.ItemPlaced);
+            }
+
             if (move == BoardMove.Exhausted)
                 speech.Show(HeroSpeech.Tired);
         }
@@ -1066,12 +1107,14 @@ namespace NewYearHustle
                 if (shift.StatusAt(order) == OrderStatus.Delivered)
                 {
                     nasana.ShowDeliveryFeedback(order);
+                    audio.Play(GameSound.OrderDelivered);
                     if (shift.Phase == ShiftPhase.Won)
                         revealResultsAt = Time.time + NasanaOrders.DeliveryFeedbackSeconds;
                 }
                 else
                 {
                     nasana.ShakeOrder(order);
+                    audio.Play(GameSound.MergeRejected);
                 }
 
                 return result;
@@ -1087,7 +1130,6 @@ namespace NewYearHustle
                 "\"Завершить рабочий день\", чтобы перейти к следующему дню");
             ChangeWindow(WindowId.Puddle, WindowState.Open);
             endWorkdayArrow.Show(new Vector2((endWorkday.rect.width - GuideArrow.Width) / 2, -46));
-            audio.PlayNotification();
         }
 
         private void ClickTrash()
@@ -1095,6 +1137,7 @@ namespace NewYearHustle
             FocusWindow(WindowId.Board);
             if (selected < 0)
             {
+                audio.PlayClick();
                 feedback.text = "Перетащи лишний предмет в корзину или сначала выбери его на доске.";
                 RefreshWindows();
                 return;
@@ -1102,11 +1145,22 @@ namespace NewYearHustle
 
             int slot = selected;
             selected = -1;
-            Apply(() => shift.Discard(slot));
+            DiscardItem(slot);
         }
 
-        private string Apply(Func<string> action)
+        private void DiscardItem(int slot)
         {
+            int occupied = shift.Occupied;
+            Apply(() => shift.Discard(slot));
+            if (shift.Occupied < occupied)
+                audio.Play(GameSound.Trash);
+        }
+
+        private void Apply(Func<string> action)
+        {
+            int previousDay = shift.Day;
+            int previousEnergy = shift.Energy;
+            int previousMood = shift.Mood;
             int previousOverdue = shift.Overdue;
             string result = action();
             if (shift.Overdue > previousOverdue)
@@ -1116,7 +1170,8 @@ namespace NewYearHustle
             }
 
             RefreshWithChat(result);
-            return feedback.text;
+            if (shift.Day == previousDay)
+                ShowRecoveryNotice(shift.Energy - previousEnergy, shift.Mood - previousMood);
         }
 
         private void OpenBossGate()
@@ -1134,7 +1189,7 @@ namespace NewYearHustle
             puddle.LockControls(true);
             chat.ShowBossWarning(shift, CloseBossGate);
             FocusWindow(WindowId.Puddle);
-            audio.PlayNotification();
+            audio.Play(GameSound.Deadline);
         }
 
         private void CloseBossGate()
@@ -1228,7 +1283,7 @@ namespace NewYearHustle
                     break;
                 case ShiftPhase.Lost:
                     overlayTitle.text = "Премия сгорела";
-                    overlayMessage.text = $"Три заказа просрочены. Смена закончилась в {Shift.Clock(shift.Minute)}.";
+                    overlayMessage.text = $"Три заказа просрочены. Кот останется без подарка...";
                     overlayButton.text = "Начать день заново";
                     break;
             }
