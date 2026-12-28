@@ -58,6 +58,7 @@ namespace NewYearHustle
         private UnityEngine.UI.Image ghostIcon;
         private float cellSize;
         private DesktopWindow generatorHelp;
+        private RectTransform peopleHelp;
         private DesktopWindow catalogWindow;
         private ItemCatalog catalog;
         private Item[][] generatorItems;
@@ -225,6 +226,8 @@ namespace NewYearHustle
                 supplyNames[i].fontSizeMax = 19;
 
                 var help = DesktopUi.Box(board, kind + "Help", x + 217, 67, 37, 57);
+                if (kind == Generator.People)
+                    peopleHelp = help;
                 ui.Button(help, supplyColors[i], () => OpenGeneratorHelp(kind), out _);
                 ui.ReadingLabel(help, "Question", "?", new Rect(3, 3, 31, 51), 22, Palette.Ink, true, TextAlignmentOptions.Center);
             }

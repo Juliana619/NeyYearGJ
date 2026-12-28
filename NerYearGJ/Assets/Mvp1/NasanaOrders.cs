@@ -45,6 +45,7 @@ namespace NewYearHustle
         private readonly RectTransform details;
         private readonly UnityEngine.UI.Image detailsFace;
         private readonly TextMeshProUGUI description;
+        private readonly OrderHintLinks hintLinks;
         private readonly RectTransform clientDivider;
         private readonly TextMeshProUGUI client;
         private readonly RectTransform delivery;
@@ -165,7 +166,8 @@ namespace NewYearHustle
             description.richText = true;
             description.textWrappingMode = TextWrappingModes.Normal;
             description.lineSpacing = 2;
-            description.gameObject.AddComponent<OrderHintLinks>().Initialize(description, PinHint);
+            hintLinks = description.gameObject.AddComponent<OrderHintLinks>();
+            hintLinks.Initialize(description, PinHint);
             clientDivider = DesktopUi.Box(details, "ClientDivider", 12, 0, DescriptionWidth, 1);
             ui.Panel(clientDivider, Palette.Line);
             client = ui.ReadingLabel(details, "Client", "", new Rect(12, 0, DescriptionWidth, 22), 14, Palette.Muted,
@@ -511,6 +513,21 @@ namespace NewYearHustle
 
         internal int ExpandedOrder => expandedOrder;
         internal RectTransform SubmitBounds => (RectTransform)submitButton.transform;
+        internal RectTransform DescriptionBounds => description.rectTransform;
+
+        internal int FirstUnpinnedHint(int order)
+        {
+            OrderBrief brief = rows[order].Brief;
+            for (int i = 0; i < brief.HintCount; i++)
+            {
+                if (!brief.IsPinned(i))
+                    return i;
+            }
+
+            return -1;
+        }
+
+        internal bool TryGetHintBounds(int hint, out Rect bounds) => hintLinks.TryGetBounds(hint, out bounds);
 
         internal RectTransform OrderBounds(int index) => rows[index].Bounds;
         internal RectTransform OrderHeader(int index) => rows[index].Header;

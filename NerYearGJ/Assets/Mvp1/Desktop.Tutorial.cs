@@ -23,7 +23,10 @@ namespace NewYearHustle
             BoardExplained,
             NasanaShortcut,
             NasanaOrder,
+            PinOrderHints,
             DrawPerson,
+            OpenPeopleHelp,
+            ClosePeopleHelp,
             DrawSnow,
             MergeSnowman,
             DeliverSnowman,
@@ -56,7 +59,7 @@ namespace NewYearHustle
             var speechBounds = new Rect(24, 528, 548, 92);
             PortraitArt lena = portraits.For("Лена");
             tutorialHero = new HeroSpeech(tutorialLayer, ui, speechBounds);
-            tutorialLena = new HeroSpeech(tutorialLayer, ui, speechBounds, "Лена", lena);
+            tutorialLena = new HeroSpeech(tutorialLayer, ui, new Rect(24, 507, 654, 113), "Лена", lena);
             tutorialArrow = new GuideArrow(tutorialLayer, ui, "TutorialArrow");
             BuildTutorialPopups(lena);
             ClearWorkTutorial();
@@ -169,6 +172,13 @@ namespace NewYearHustle
             }
 
             Rect shape = tutorialTarget.rect;
+            if (workIntro == WorkIntroStep.PinOrderHints
+                && !nasana.TryGetHintBounds(nasana.FirstUnpinnedHint(TutorialOrder), out shape))
+            {
+                tutorialArrow.Hide();
+                return;
+            }
+
             Vector3 top = root.InverseTransformPoint(tutorialTarget.TransformPoint(new Vector3(shape.center.x, shape.yMax)));
             float x = Mathf.Clamp(top.x - root.rect.xMin - GuideArrow.Width / 2, 0, Width - GuideArrow.Width);
             float y = root.rect.yMax - top.y - GuideArrow.Height - 6;
@@ -285,11 +295,29 @@ namespace NewYearHustle
             switch (workIntro)
             {
                 case WorkIntroStep.NasanaOrder when nasana.ExpandedOrder == TutorialOrder:
+                    TeachOrderStep(WorkIntroStep.PinOrderHints,
+                        "Изучи описание задачи. Как правило, там есть слова-подсказки. " +
+                        "В нашем случае это слова «снежным» и «человечным». " +
+                        "Если нажмешь на эти слова, то они будут отображаться, даже если свернешь задачу",
+                        nasana.DescriptionBounds);
+                    break;
+                case WorkIntroStep.PinOrderHints when nasana.FirstUnpinnedHint(TutorialOrder) < 0:
                     TeachOrderStep(WorkIntroStep.DrawPerson,
-                        "С первым заказом я тебе помогу. Для него нужен ЧЕЛОВЕК и СНЕГ. Человек выпадает из генератора идей «Существа и растения». Нажми на него. Если выпадет не человек, нажми ещё раз.",
+                        "Из подсказок можно понять, что нам нужны элементы ЧЕЛОВЕК и СНЕГ. " +
+                        "Человек выпадает из генератора идей «Существа и растения». " +
+                        "Нажми на него. Если выпадет не человек, нажми ещё раз.",
                         (RectTransform)supplyButtons[(int)Generator.People].transform);
                     break;
                 case WorkIntroStep.DrawPerson when FindTutorialItem(Item.Person) != null:
+                    TeachOrderStep(WorkIntroStep.OpenPeopleHelp,
+                        "Ты всегда можешь посмотреть что может выпасть с генератора, нажав на знак вопроса", peopleHelp);
+                    break;
+                case WorkIntroStep.OpenPeopleHelp when generatorHelp.IsOpen:
+                    TeachOrderStep(WorkIntroStep.ClosePeopleHelp,
+                        "Здесь перечислено, что может выпасть. Закрой справку, чтобы продолжить.",
+                        generatorHelp.CloseBounds);
+                    break;
+                case WorkIntroStep.ClosePeopleHelp when !generatorHelp.IsOpen:
                     TeachOrderStep(WorkIntroStep.DrawSnow,
                         "Теперь нужен СНЕГ. Нажми «Явления». Если выпадет что-то другое, попробуй ещё раз.",
                         (RectTransform)supplyButtons[(int)Generator.Phenomena].transform);

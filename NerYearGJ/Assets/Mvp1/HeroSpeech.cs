@@ -19,7 +19,8 @@ namespace NewYearHustle
                 place.x, place.y, place.width, place.height);
             if (speaker != null)
             {
-                var portrait = new PuddlePortrait(ui, bounds, "SpeakerPortrait", new Rect(0, 9, 70, 70));
+                var portrait = new PuddlePortrait(ui, bounds, "SpeakerPortrait",
+                    new Rect(0, (place.height - 70) / 2, 70, 70));
                 portrait.Set(speaker, art);
             }
             else

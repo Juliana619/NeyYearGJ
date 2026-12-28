@@ -43,10 +43,10 @@ namespace NewYearHustle
                 17, Palette.White, true);
             titleBar.gameObject.AddComponent<WindowTitleDrag>().Initialize(workspace, focus, BeginMove, MoveBy);
 
-            RectTransform closeButton = AddControl(ui, "Close", -28, close);
+            CloseBounds = AddControl(ui, "Close", -28, close);
             for (int i = 0; i < 2; i++)
             {
-                RectTransform stroke = DesktopUi.Box(closeButton, "CrossStroke", 12.5f, 11, 14, 2);
+                RectTransform stroke = DesktopUi.Box(CloseBounds, "CrossStroke", 12.5f, 11, 14, 2);
                 stroke.pivot = new Vector2(0.5f, 0.5f);
                 stroke.localRotation = Quaternion.Euler(0, 0, i == 0 ? 45 : -45);
                 ui.Panel(stroke, Palette.Ink);
@@ -69,6 +69,7 @@ namespace NewYearHustle
         }
 
         internal RectTransform Bounds { get; }
+        internal RectTransform CloseBounds { get; }
         internal RectTransform Content { get; }
         internal WindowState State { get; private set; } = WindowState.Open;
         internal bool IsOpen => State == WindowState.Open;
