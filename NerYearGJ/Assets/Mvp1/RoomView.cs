@@ -391,7 +391,7 @@ namespace NewYearHustle
             if (step == IntroStep.Breakfast)
                 Speak("Надо бы позавтракать");
             else if (step == IntroStep.Cat)
-                Speak("Чтобы не впасть в депрессию, мне нужно погладить кота");
+                Speak("Без настроения и работать не хочется... Котик, я знаю, ты тоже хочешь чтобы я тебя погладила!");
         }
 
         private Vector2 FaceInHud()
