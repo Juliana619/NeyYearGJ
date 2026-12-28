@@ -80,6 +80,7 @@ namespace NewYearHustle
         private WindowId focusedWindow;
         private int selected = -1;
         private int dragSource = -1;
+        private int orderUnderDrag = -1;
 
         private sealed class HelpTile
         {
@@ -879,6 +880,7 @@ namespace NewYearHustle
         {
             selected = -1;
             dragSource = -1;
+            orderUnderDrag = -1;
             ghost.gameObject.SetActive(false);
             ClearTooltip();
         }
@@ -932,19 +934,26 @@ namespace NewYearHustle
             return true;
         }
 
-        internal void DragTo(Vector2 position)
+        internal void DragTo(Vector2 position, GameObject target = null)
         {
             if (dragSource < 0 || !RectTransformUtility.ScreenPointToLocalPointInRectangle(root, position, null, out Vector2 local))
                 return;
 
             ghost.anchoredPosition = local;
             ShowItemTooltip(shift.ItemAt(dragSource), local + new Vector2(-cellSize / 2, cellSize / 2));
+            int hoveredOrder = FindOrderDrop(target, position, out int order) ? order : -1;
+            if (hoveredOrder != orderUnderDrag)
+            {
+                orderUnderDrag = hoveredOrder;
+                nasana.Render(shift, selected, orderUnderDrag);
+            }
         }
 
         internal void DropAt(PointerEventData eventData)
         {
             int from = dragSource;
             dragSource = -1;
+            orderUnderDrag = -1;
             ghost.gameObject.SetActive(false);
             ClearTooltip();
             if (from < 0 || !WindowIsOpen(WindowId.Board))
@@ -952,7 +961,7 @@ namespace NewYearHustle
 
             Vector2 position = eventData.position;
             GameObject target = eventData.pointerCurrentRaycast.gameObject;
-            if (HitsWindow(target, WindowId.Orders) && nasana.TryFindOrder(shift, position, out int order))
+            if (FindOrderDrop(target, position, out int order))
             {
                 FocusWindow(WindowId.Orders);
                 SubmitItem(from, order);
@@ -978,6 +987,12 @@ namespace NewYearHustle
             }
 
             Refresh();
+        }
+
+        private bool FindOrderDrop(GameObject target, Vector2 position, out int order)
+        {
+            order = -1;
+            return HitsWindow(target, WindowId.Orders) && nasana.TryFindOrder(shift, position, out order);
         }
 
         private bool HitsWindow(GameObject target, WindowId window)
@@ -1113,7 +1128,7 @@ namespace NewYearHustle
             for (int i = 0; i < cells.Length; i++)
                 cells[i].Render(shift.ItemAt(i), selected == i, dragSource == i);
 
-            nasana.Render(shift, selected);
+            nasana.Render(shift, selected, orderUnderDrag);
             chat.RefreshOrders(shift);
 
             RenderOverlay();

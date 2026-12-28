@@ -173,7 +173,7 @@ namespace NewYearHustle
         public void OnDrag(PointerEventData eventData)
         {
             if (dragged)
-                desktop.DragTo(eventData.position);
+                desktop.DragTo(eventData.position, eventData.pointerCurrentRaycast.gameObject);
         }
 
         public void OnEndDrag(PointerEventData eventData)

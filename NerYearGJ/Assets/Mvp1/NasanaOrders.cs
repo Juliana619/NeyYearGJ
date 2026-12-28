@@ -18,6 +18,7 @@ namespace NewYearHustle
         private const int DescriptionWidth = InnerWidth - 24;
         private const int DescriptionTop = 13;
         private const int TagGap = 4;
+        private static readonly Color DropHighlight = new Color32(221, 193, 244, 255);
         private static readonly Color[] TagColors = { Palette.People, Palette.Phenomenon, Palette.Material, Palette.Product };
 
         private enum Tab
@@ -43,6 +44,7 @@ namespace NewYearHustle
         private readonly (UnityEngine.UI.Image Face, TextMeshProUGUI Caption) completedTab;
         private readonly (UnityEngine.UI.Image Face, TextMeshProUGUI Caption) authorTab;
         private readonly RectTransform details;
+        private readonly UnityEngine.UI.Image detailsFace;
         private readonly TextMeshProUGUI description;
         private readonly RectTransform clientDivider;
         private readonly TextMeshProUGUI client;
@@ -151,7 +153,7 @@ namespace NewYearHustle
             emptyList = ui.Label(viewport, "Empty", "", new Rect(18, 19, ViewWidth - 36, 27), 15,
                 Palette.Muted, alignment: TextAlignmentOptions.Center);
             details = DesktopUi.Box(viewport, "ExpandedTask", 0, 0, InnerWidth, 0);
-            ui.Panel(details, Palette.Paper);
+            detailsFace = ui.Panel(details, Palette.Paper);
             ui.Panel(DesktopUi.Box(details, "Divider", 10, 0, InnerWidth - 20, 1), Palette.Line);
             delivery = DesktopUi.Box(details, "Delivery", 12, DescriptionTop, DescriptionWidth, 52);
             ui.Frame(delivery, Palette.Empty, inset: true);
@@ -486,7 +488,7 @@ namespace NewYearHustle
             return false;
         }
 
-        internal void Render(Shift shift, int selected)
+        internal void Render(Shift shift, int selected, int dropHover)
         {
             paceGoal.text = $"Цель {Shift.Clock(shift.TargetMinute)}";
             paceGoal.color = shift.OnPace ? Palette.Muted : Palette.Warning;
@@ -537,6 +539,8 @@ namespace NewYearHustle
                 bool expanded = i == expandedOrder;
                 row.Toggle.text = expanded ? "-" : "+";
                 RenderStatus(row, shift, i, expanded);
+                if (dropHover == i)
+                    row.Face.color = DropHighlight;
             }
 
             emptyList.text = selectedTab switch
@@ -547,6 +551,7 @@ namespace NewYearHustle
             };
             emptyList.gameObject.SetActive(visibleCount == 0);
             RenderDetails(shift, selected);
+            detailsFace.color = dropHover >= 0 && expandedOrder == dropHover ? DropHighlight : Palette.Paper;
 
             if (layoutDirty && scroll.isActiveAndEnabled)
                 LayoutRows();
