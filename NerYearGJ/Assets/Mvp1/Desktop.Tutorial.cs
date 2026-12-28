@@ -8,7 +8,24 @@ namespace NewYearHustle
     {
         private const float DoskaInstallSeconds = 1.25f;
         private const float InstallBarWidth = 316;
-        private enum WorkIntroStep { None, Puddle, Download, Installing, IncomingCall, DoskaShortcut, BoardExplained }
+        private static readonly int TutorialOrder = Week.IndexOfOrder(6);
+
+        private enum WorkIntroStep
+        {
+            None,
+            Puddle,
+            Download,
+            Installing,
+            IncomingCall,
+            DoskaShortcut,
+            BoardExplained,
+            NasanaShortcut,
+            NasanaOrder,
+            DrawPerson,
+            DrawSnow,
+            MergeSnowman,
+            DeliverSnowman
+        }
 
         private WorkIntroStep workIntro;
         private bool doskaInstalled;
@@ -88,6 +105,7 @@ namespace NewYearHustle
         {
             workIntro = WorkIntroStep.Puddle;
             tutorialLayer.SetAsLastSibling();
+            tutorialCover.gameObject.SetActive(true);
             tutorialLayer.gameObject.SetActive(true);
             tutorialHero.Show("Кто-то что-то написал в Puddle, надо проверить", 0);
             GuideWorkInput(taskbar.TabBounds(WindowId.Puddle));
@@ -96,7 +114,8 @@ namespace NewYearHustle
         private void ClearWorkTutorial()
         {
             workIntro = WorkIntroStep.None;
-            GuideWorkInput(null);
+            nasana.SetTutorialScrolling(true);
+            GuideWorkInput();
             tutorialHero.Hide();
             tutorialLena.Hide();
             tutorialContinue.gameObject.SetActive(false);
@@ -106,16 +125,28 @@ namespace NewYearHustle
             tutorialLayer.gameObject.SetActive(false);
         }
 
-        private void GuideWorkInput(RectTransform target)
+        private void GuideWorkInput(params RectTransform[] targets)
         {
             EventSystem.current?.SetSelectedGameObject(null);
-            tutorialCover.Allow(target);
-            tutorialTarget = target;
+            tutorialCover.Allow(targets);
+            tutorialTarget = targets.Length > 0 ? targets[0] : null;
             PositionWorkArrow();
         }
 
         private void TickWorkTutorial()
         {
+            if (workIntro == WorkIntroStep.None)
+            {
+                if (tutorialLayer.gameObject.activeSelf)
+                {
+                    tutorialLena.Tick();
+                    if (!tutorialLena.IsVisible)
+                        tutorialLayer.gameObject.SetActive(false);
+                }
+
+                return;
+            }
+
             if (workIntro == WorkIntroStep.Installing)
             {
                 float progress = Mathf.Clamp01((Time.unscaledTime - installStarted) / DoskaInstallSeconds);
@@ -124,6 +155,7 @@ namespace NewYearHustle
                     RingLena();
             }
 
+            TickOrderLesson();
             PositionWorkArrow();
         }
 
@@ -162,9 +194,17 @@ namespace NewYearHustle
             else if (workIntro == WorkIntroStep.DoskaShortcut && window == WindowId.Board)
             {
                 workIntro = WorkIntroStep.BoardExplained;
-                GuideWorkInput(null);
+                GuideWorkInput();
                 tutorialLena.Show("В этой программе ты сможешь генерировать и объединять свои идеи", 0, advanceOnTap: true);
                 tutorialContinue.gameObject.SetActive(true);
+            }
+            else if (workIntro == WorkIntroStep.NasanaShortcut && window == WindowId.Orders)
+            {
+                nasana.SetTutorialScrolling(false);
+                string title = Shift.OrderAt(TutorialOrder).Title;
+                TeachOrderStep(WorkIntroStep.NasanaOrder,
+                    $"В Nasana видно, кто оставил заказ и к какому времени он нужен. Открой «{title}».",
+                    nasana.OrderHeader(TutorialOrder));
             }
         }
 
@@ -178,7 +218,7 @@ namespace NewYearHustle
             }
 
             workIntro = WorkIntroStep.Installing;
-            GuideWorkInput(null);
+            GuideWorkInput();
             tutorialModal.gameObject.SetActive(true);
             doskaInstaller.gameObject.SetActive(true);
             installProgress.sizeDelta = new Vector2(0, installProgress.sizeDelta.y);
@@ -212,8 +252,90 @@ namespace NewYearHustle
 
         private void ContinueWorkDialogue()
         {
-            if (workIntro == WorkIntroStep.BoardExplained)
+            if (workIntro != WorkIntroStep.BoardExplained)
+                return;
+
+            tutorialContinue.gameObject.SetActive(false);
+            RectTransform shortcut = shortcuts[(int)WindowId.Orders];
+            shortcut.SetAsLastSibling();
+            TeachOrderStep(WorkIntroStep.NasanaShortcut,
+                "Заказы приходят в Nasana. Открой её с рабочего стола.", shortcut);
+        }
+
+        private void TeachOrderStep(WorkIntroStep step, string line, params RectTransform[] targets)
+        {
+            workIntro = step;
+            tutorialLena.Show(line, 0);
+            GuideWorkInput(targets);
+        }
+
+        private void TickOrderLesson()
+        {
+            switch (workIntro)
+            {
+                case WorkIntroStep.NasanaOrder when nasana.ExpandedOrder == TutorialOrder:
+                    TeachOrderStep(WorkIntroStep.DrawPerson,
+                        "Для этого заказа нужен снеговик. Нажми «Существа и растения». Если выпадет не человек, нажми ещё раз.",
+                        (RectTransform)supplyButtons[(int)Generator.People].transform);
+                    break;
+                case WorkIntroStep.DrawPerson when FindTutorialItem(Item.Person) != null:
+                    TeachOrderStep(WorkIntroStep.DrawSnow,
+                        "Теперь нужен снег. Нажми «Явления». Если выпадет огонь, попробуй ещё раз.",
+                        (RectTransform)supplyButtons[(int)Generator.Phenomena].transform);
+                    break;
+                case WorkIntroStep.DrawSnow:
+                    RectTransform snow = FindTutorialItem(Item.Snow);
+                    if (snow != null)
+                    {
+                        TeachOrderStep(WorkIntroStep.MergeSnowman,
+                            "Объедини человека и снег. Перетащи один предмет на другой или нажми на оба по очереди.",
+                            FindTutorialItem(Item.Person), snow);
+                    }
+                    break;
+                case WorkIntroStep.MergeSnowman:
+                    RectTransform snowman = FindTutorialItem(Item.Snowman);
+                    if (snowman != null)
+                    {
+                        TeachOrderStep(WorkIntroStep.DeliverSnowman,
+                            "Снеговик готов! Перетащи его на заказ в Nasana или выбери его и нажми «Сдать».",
+                            snowman, nasana.OrderBounds(TutorialOrder));
+                    }
+                    break;
+                case WorkIntroStep.DeliverSnowman:
+                    GuideSnowmanDelivery();
+                    break;
+            }
+        }
+
+        private RectTransform FindTutorialItem(Item item)
+        {
+            for (int i = 0; i < cells.Length; i++)
+            {
+                if (shift.ItemAt(i) == item)
+                    return cells[i].Bounds;
+            }
+
+            return null;
+        }
+
+        private void GuideSnowmanDelivery()
+        {
+            if (shift.StatusAt(TutorialOrder) == OrderStatus.Delivered)
+            {
                 ClearWorkTutorial();
+                tutorialCover.gameObject.SetActive(false);
+                tutorialLayer.gameObject.SetActive(true);
+                tutorialLena.Show("Первый заказ сдан. Спасибо! Остальные заказы тоже в Nasana.", 4);
+                return;
+            }
+
+            if (dragSource >= 0)
+                tutorialTarget = nasana.OrderHeader(TutorialOrder);
+            else if (selected >= 0)
+                tutorialTarget = nasana.ExpandedOrder == TutorialOrder
+                    ? nasana.SubmitBounds : nasana.OrderHeader(TutorialOrder);
+            else
+                tutorialTarget = FindTutorialItem(Item.Snowman);
         }
     }
 }

@@ -60,13 +60,15 @@ namespace NewYearHustle
             bounds.gameObject.SetActive(true);
         }
 
+        internal bool IsVisible => bounds.gameObject.activeSelf;
+
         internal void Tick()
         {
-            if (bounds.gameObject.activeSelf && Time.unscaledTime >= hideAt)
+            if (IsVisible && Time.unscaledTime >= hideAt)
                 Hide();
         }
 
-        internal bool IsShowing(string message) => bounds.gameObject.activeSelf && caption.text == message;
+        internal bool IsShowing(string message) => IsVisible && caption.text == message;
 
         internal void Hide() => bounds.gameObject.SetActive(false);
     }

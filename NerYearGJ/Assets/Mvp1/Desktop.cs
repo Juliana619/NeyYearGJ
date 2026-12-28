@@ -493,6 +493,7 @@ namespace NewYearHustle
             taskbar.SetLauncher(false);
             EventSystem.current?.SetSelectedGameObject(null);
             speech.Hide();
+            ClearWorkTutorial();
             room.Open(shift);
             Refresh();
         }

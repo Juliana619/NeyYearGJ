@@ -448,6 +448,18 @@ namespace NewYearHustle
                 deliveryFeedback.gameObject.SetActive(false);
         }
 
+        internal int ExpandedOrder => expandedOrder;
+        internal RectTransform SubmitBounds => (RectTransform)submitButton.transform;
+
+        internal RectTransform OrderBounds(int index) => rows[index].Bounds;
+        internal RectTransform OrderHeader(int index) => rows[index].Header;
+
+        internal void SetTutorialScrolling(bool enabled)
+        {
+            scroll.StopMovement();
+            scroll.vertical = enabled;
+        }
+
         internal bool TryFindOrder(Shift shift, Vector2 position, out int index)
         {
             if (RectTransformUtility.RectangleContainsScreenPoint(scroll.viewport, position))
