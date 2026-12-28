@@ -104,6 +104,7 @@ namespace NewYearHustle
         private Prop hovered;
         private IntroStep intro;
 
+        private const float ComputerGuideOffsetX = -64;
         private enum IntroStep { None, Breakfast, Cat, Computer }
         private Prop destination;
         private RoomAction? doing;
@@ -386,8 +387,10 @@ namespace NewYearHustle
                 _ => computer
             };
             RectTransform shape = target.Shape.rectTransform;
-            introArrow.Show(new Vector2((shape.anchoredPosition.x + shape.rect.width / 2) * artScale.x - GuideArrow.Width / 2,
-                -shape.anchoredPosition.y * artScale.y - 44));
+            float center = (shape.anchoredPosition.x + shape.rect.width / 2) * artScale.x;
+            if (step == IntroStep.Computer)
+                center += ComputerGuideOffsetX;
+            introArrow.Show(new Vector2(center - GuideArrow.Width / 2, -shape.anchoredPosition.y * artScale.y - 44));
 
             if (step == IntroStep.Breakfast)
                 Speak("Надо бы позавтракать.");
