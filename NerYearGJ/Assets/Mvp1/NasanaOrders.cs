@@ -300,7 +300,7 @@ namespace NewYearHustle
             return tags;
         }
 
-        private static float LayoutTags(OrderRow row, bool expanded)
+        private static float LayoutTags(OrderRow row)
         {
             float left = 0;
             float top = 0;
@@ -308,7 +308,7 @@ namespace NewYearHustle
             for (int i = 0; i < row.Tags.childCount; i++)
             {
                 var tag = (RectTransform)row.Tags.GetChild(i);
-                bool visible = !expanded && row.Brief.IsPinned(i);
+                bool visible = row.Brief.IsPinned(i);
                 tag.gameObject.SetActive(visible);
                 if (!visible)
                     continue;
@@ -650,6 +650,7 @@ namespace NewYearHustle
             if (expandedOrder < 0 || !description.raycastTarget || !rows[expandedOrder].Brief.Pin(index))
                 return;
 
+            layoutDirty = true;
             changed();
         }
 
@@ -662,7 +663,7 @@ namespace NewYearHustle
                     continue;
 
                 bool expanded = i == expandedOrder;
-                float tagsHeight = LayoutTags(row, expanded);
+                float tagsHeight = LayoutTags(row);
                 float headerHeight = Mathf.Max(row.HeaderHeight, -row.Tags.anchoredPosition.y + tagsHeight + 4);
                 SetHeight(row.Header, headerHeight);
                 SetHeight(row.Divider, headerHeight - 12);
