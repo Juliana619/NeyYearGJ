@@ -390,9 +390,9 @@ namespace NewYearHustle
                 -shape.anchoredPosition.y * artScale.y - 44));
 
             if (step == IntroStep.Breakfast)
-                Speak("Надо бы позавтракать");
+                Speak("Надо бы позавтракать.");
             else if (step == IntroStep.Cat)
-                Speak("Без настроения и работать не хочется... Котик, я знаю, ты тоже хочешь чтобы я тебя погладила!");
+                Speak("Без настроения и работать не хочется... Котик, я знаю, ты хочешь, чтобы я тебя погладила!");
         }
 
         private Vector2 FaceInHud()

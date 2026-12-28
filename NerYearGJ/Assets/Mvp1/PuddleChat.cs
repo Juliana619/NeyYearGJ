@@ -10,7 +10,7 @@ namespace NewYearHustle
     {
         private const double BusySeconds = 60;
         private const string BossName = "Начальник";
-        private const string DoskaDownloadUrl = "https://doska.invalid/install";
+        private const string DoskaDownloadUrl = "https://doska.program/happynewyear/install";
         private static readonly (string Message, string Reply)[] BossWarnings =
         {
             ("Ты просрочила задачу! На тебя вообще можно положиться? Еще раз такое повторится и я буду очень-очень зол!",
@@ -25,7 +25,7 @@ namespace NewYearHustle
             bool Call, DesktopPicture Picture)[] Agenda =
         {
             (25, 9 * 60, "Лена", "Старт смены",
-                "Привет, тебя с сегодняшнего дня временно переводят на помощь в другой отдел. " +
+                "Привет! Тебя с сегодняшнего дня временно переводят на помощь к нам в отдел. " +
                 "У нас перед новым годом как обычно аврал. Работа не сложная, я думаю ты справишься, " +
                 "фантазия ведь хорошая? Скачай DOSka по ссылке:",
                 Array.Empty<string>(), false, null),

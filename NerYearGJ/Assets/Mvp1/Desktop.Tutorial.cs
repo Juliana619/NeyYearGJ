@@ -275,12 +275,12 @@ namespace NewYearHustle
             {
                 case WorkIntroStep.NasanaOrder when nasana.ExpandedOrder == TutorialOrder:
                     TeachOrderStep(WorkIntroStep.DrawPerson,
-                        "Для этого заказа нужен снеговик. Нажми «Существа и растения». Если выпадет не человек, нажми ещё раз.",
+                        "С первым заказом я тебе помогу. Для него нужен ЧЕЛОВЕК и СНЕГ. Человек выпадает из генератора идей «Существа и растения». Нажми на него. Если выпадет не человек, нажми ещё раз.",
                         (RectTransform)supplyButtons[(int)Generator.People].transform);
                     break;
                 case WorkIntroStep.DrawPerson when FindTutorialItem(Item.Person) != null:
                     TeachOrderStep(WorkIntroStep.DrawSnow,
-                        "Теперь нужен снег. Нажми «Явления». Если выпадет огонь, попробуй ещё раз.",
+                        "Теперь нужен СНЕГ. Нажми «Явления». Если выпадет что-то другое, попробуй ещё раз.",
                         (RectTransform)supplyButtons[(int)Generator.Phenomena].transform);
                     break;
                 case WorkIntroStep.DrawSnow:
