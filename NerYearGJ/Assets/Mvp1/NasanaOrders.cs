@@ -8,6 +8,7 @@ namespace NewYearHustle
     {
         internal const float DeliveryFeedbackSeconds = 0.85f;
         private const float ShakeDuration = 0.32f;
+        private const float ArrivalSeconds = 1.7f;
         private const int ListWidth = 432;
         private const int ListHeight = 462;
         private const int ViewWidth = 408;
@@ -72,6 +73,11 @@ namespace NewYearHustle
             internal float HeaderHeight;
             internal RectTransform Visual;
             internal float ShakeUntil;
+            internal bool WasAvailable;
+            internal bool ArrivalPending;
+            internal float ArrivalAt = -1;
+            internal Color BaseFace;
+            internal bool DropHovered;
             internal UnityEngine.UI.LayoutElement Layout;
             internal UnityEngine.UI.Image Face;
             internal TextMeshProUGUI Status;
@@ -351,6 +357,8 @@ namespace NewYearHustle
             authorFilter = null;
             expandedOrder = -1;
 
+            foreach (OrderRow row in rows)
+                ResetArrival(row);
             ScrollTo(0);
             layoutDirty = true;
         }
@@ -391,6 +399,7 @@ namespace NewYearHustle
             foreach (OrderRow row in rows)
             {
                 row.Brief.Reset();
+                ResetArrival(row);
                 row.ShakeUntil = 0;
                 row.Visual.anchoredPosition = Vector2.zero;
             }
@@ -399,6 +408,65 @@ namespace NewYearHustle
             layoutDirty = true;
             details.gameObject.SetActive(false);
             ScrollTo(0);
+        }
+
+        internal bool TrackArrivals(Shift shift)
+        {
+            bool arrived = false;
+            for (int i = 0; i < rows.Length; i++)
+            {
+                OrderRow row = rows[i];
+                bool available = shift.IsScheduled(i) && shift.StatusAt(i) is OrderStatus.Open or OrderStatus.Overdue;
+                if (available && !row.WasAvailable && shift.Minute > Shift.StartMinute)
+                {
+                    row.ArrivalPending = true;
+                    arrived = true;
+                }
+                else if (!available)
+                {
+                    row.ArrivalPending = false;
+                    row.ArrivalAt = -1;
+                }
+
+                row.WasAvailable = available;
+            }
+
+            return arrived;
+        }
+
+        private static void ResetArrival(OrderRow row)
+        {
+            row.WasAvailable = false;
+            row.ArrivalPending = false;
+            row.ArrivalAt = -1;
+        }
+
+        internal void TickArrivals()
+        {
+            float now = Time.unscaledTime;
+            foreach (OrderRow row in rows)
+            {
+                if (row.ArrivalPending && row.Header.gameObject.activeInHierarchy && IsHeaderVisible(row))
+                {
+                    row.ArrivalPending = false;
+                    row.ArrivalAt = now;
+                }
+
+                if (row.ArrivalAt < 0)
+                    continue;
+
+                float progress = Mathf.Clamp01((now - row.ArrivalAt) / ArrivalSeconds);
+                float glow = (1 - progress) * (0.68f + 0.32f * Mathf.Cos(progress * Mathf.PI * 4));
+                row.Face.color = row.DropHovered ? DropHighlight : Color.Lerp(row.BaseFace, Palette.Gold, glow);
+                if (progress >= 1)
+                    row.ArrivalAt = -1;
+            }
+        }
+
+        private bool IsHeaderVisible(OrderRow row)
+        {
+            float top = scroll.viewport.InverseTransformPoint(row.Header.position).y;
+            return top > scroll.viewport.rect.yMin && top - row.Header.rect.height < scroll.viewport.rect.yMax;
         }
 
         internal void ShakeOrder(int index)
@@ -528,7 +596,9 @@ namespace NewYearHustle
                 bool expanded = i == expandedOrder;
                 row.Toggle.text = expanded ? "-" : "+";
                 RenderStatus(row, shift, i, expanded);
-                if (dropHover == i)
+                row.BaseFace = row.Face.color;
+                row.DropHovered = dropHover == i;
+                if (row.DropHovered)
                     row.Face.color = DropHighlight;
             }
 

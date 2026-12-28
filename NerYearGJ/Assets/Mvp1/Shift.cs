@@ -275,6 +275,9 @@ namespace NewYearHustle
                     continue;
 
                 Order order = OrderAt(i);
+                if (Minute < StartMinute + Week.ArrivalDelay(order.Number))
+                    continue;
+
                 bool ready = Array.TrueForAll(order.Prerequisites,
                     number => statuses[Week.IndexOfOrder(number)] == OrderStatus.Delivered);
                 if (!ready)
@@ -553,6 +556,8 @@ namespace NewYearHustle
 
             if (Overdue >= MaxOverdue)
                 Phase = ShiftPhase.Lost;
+            else
+                OpenDueOrders();
         }
 
         internal static string Clock(int minute) => $"{minute / 60:00}:{minute % 60:00}";

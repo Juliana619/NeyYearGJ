@@ -362,6 +362,18 @@ namespace NewYearHustle
 
         internal static int IndexOfOrder(int number) => OrderIndexes[number];
 
+        internal static int ArrivalDelay(int number) => number switch
+        {
+            26 => 50,
+            2 => 35,
+            48 => 50,
+            23 => 45,
+            25 => 35,
+            21 => 45,
+            34 => 40,
+            _ => 0
+        };
+
         private static Dictionary<int, int> BuildOrderIndexes()
         {
             var indexes = new Dictionary<int, int>();

@@ -29,6 +29,7 @@ namespace NewYearHustle
         private const int TabStart = 130;
         private const int TabSpace = 450;
         private const int PuddleIndex = (int)WindowId.Puddle;
+        private const int OrdersIndex = (int)WindowId.Orders;
         private const int BadgeWidth = 18;
         private const int MeterSegments = 6;
         private static readonly int[] CompactTabWidths = { 78, 82, 91, 99, 76 };
@@ -51,6 +52,10 @@ namespace NewYearHustle
         private readonly TextMeshProUGUI overdue;
         private bool blinkingPuddle;
         private float puddleAlertAt;
+        private float ordersAlertAt;
+        private float ordersAlertUntil;
+        private bool ordersUnread;
+        private bool ordersFocused;
 
         internal DesktopTaskbar(RectTransform root, DesktopUi ui, Action<WindowId> selectTab,
             Action<WindowId> openWindow, Action takeBreak, Action minimizeAll)
@@ -252,8 +257,18 @@ namespace NewYearHustle
 
         internal RectTransform TabBounds(WindowId window) => tabs[(int)window];
 
-        internal void RenderTabs(DesktopWindow[] windows, WindowId focusedWindow, int unread, bool hasCall)
+        internal void FlashOrders()
         {
+            ordersAlertAt = Time.unscaledTime;
+            ordersAlertUntil = ordersAlertAt + 2.5f;
+        }
+
+        internal void ClearOrdersFlash() => ordersAlertUntil = 0;
+
+        internal void RenderTabs(DesktopWindow[] windows, WindowId focusedWindow, int unread, bool hasCall, bool newOrders)
+        {
+            ordersUnread = newOrders;
+            ordersFocused = focusedWindow == WindowId.Orders && windows[OrdersIndex].IsOpen;
             bool puddleNotification = unread > 0 || hasCall;
             int count = 0;
             foreach (DesktopWindow window in windows)
@@ -264,6 +279,8 @@ namespace NewYearHustle
 
             if (puddleNotification && windows[PuddleIndex].State == WindowState.Closed)
                 count++;
+            if (ordersUnread && windows[OrdersIndex].State == WindowState.Closed)
+                count++;
 
             float tabWidth = Mathf.Min(TabWidth, (TabSpace + TabGap) / (float)Mathf.Max(1, count) - TabGap);
             bool compact = count == ProgramCount;
@@ -272,7 +289,7 @@ namespace NewYearHustle
             {
                 WindowState state = windows[i].State;
                 bool active = state == WindowState.Open && (WindowId)i == focusedWindow;
-                bool notification = i == PuddleIndex && puddleNotification;
+                bool notification = (i == PuddleIndex && puddleNotification) || (i == OrdersIndex && ordersUnread);
                 bool visible = state != WindowState.Closed || notification;
                 tabs[i].gameObject.SetActive(visible);
                 if (visible)
@@ -321,6 +338,14 @@ namespace NewYearHustle
             {
                 bool highlight = Mathf.Repeat(Time.unscaledTime - puddleAlertAt, 1) < 0.6f;
                 tabFaces[PuddleIndex].color = highlight ? Palette.Material : Palette.Empty;
+            }
+
+            if (tabs[OrdersIndex].gameObject.activeSelf)
+            {
+                bool pulse = (ordersUnread || Time.unscaledTime < ordersAlertUntil)
+                    && Mathf.Repeat(Time.unscaledTime - ordersAlertAt, 0.9f) < 0.55f;
+                tabFaces[OrdersIndex].color = pulse ? Palette.Gold : ordersFocused ? Palette.PineLight : Palette.Empty;
+                tabLabels[OrdersIndex].color = ordersFocused && !pulse ? Palette.White : Palette.Ink;
             }
         }
 

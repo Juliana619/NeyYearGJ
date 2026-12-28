@@ -47,6 +47,7 @@ namespace NewYearHustle
         private GuideArrow trashArrow;
         private GuideArrow endWorkdayArrow;
         private bool escapeHeld;
+        private bool unreadOrders;
         private float revealResultsAt;
         private Shift shift = new Shift();
         private RectTransform root;
@@ -619,6 +620,8 @@ namespace NewYearHustle
             room.Tick(Time.deltaTime);
             TickWorkTutorial();
             nasana.TickFeedback();
+            if (WindowIsOpen(WindowId.Orders) && !room.IsOpen)
+                nasana.TickArrivals();
             if (revealResultsAt > 0 && Time.time >= revealResultsAt)
             {
                 revealResultsAt = 0;
@@ -753,6 +756,7 @@ namespace NewYearHustle
             endWorkdayArrow.Hide();
             ClearHeldItem();
             nasana.BeginDay();
+            ClearOrderNotices();
             Apply(shift.AdvanceDay);
             chat.RememberDayStart();
             BeginRoomMorning();
@@ -775,6 +779,7 @@ namespace NewYearHustle
         {
             ClearWorkTutorial();
             endWorkdayArrow.Hide();
+            ClearOrderNotices();
             SetDoskaInstalled(!forTutorial);
             generatorHelp.Reset(WindowState.Closed);
             catalogWindow.Reset(WindowState.Closed);
@@ -900,7 +905,9 @@ namespace NewYearHustle
 
             if (!room.IsOpen && focusedWindow == WindowId.Puddle && WindowIsOpen(WindowId.Puddle))
                 chat.MarkSeen();
-            taskbar.RenderTabs(windows, focusedWindow, chat.Unread, chat.HasIncomingCall);
+            if (!room.IsOpen && focusedWindow == WindowId.Orders && WindowIsOpen(WindowId.Orders))
+                unreadOrders = false;
+            taskbar.RenderTabs(windows, focusedWindow, chat.Unread, chat.HasIncomingCall, unreadOrders);
         }
 
         private void ClearHeldItem()
@@ -1144,8 +1151,19 @@ namespace NewYearHustle
             Refresh();
         }
 
+        private void ClearOrderNotices()
+        {
+            unreadOrders = false;
+            taskbar.ClearOrdersFlash();
+        }
+
         private void Refresh()
         {
+            if (nasana.TrackArrivals(shift))
+            {
+                unreadOrders = true;
+                taskbar.FlashOrders();
+            }
             RefreshWindows();
             taskbar.RenderTray(shift);
             endWorkdayUnavailable.gameObject.SetActive(!shift.CanAdvanceDay);
