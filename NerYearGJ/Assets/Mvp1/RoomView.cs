@@ -783,6 +783,7 @@ namespace NewYearHustle
             {
                 ShowIntro(IntroStep.Computer);
                 workMessage();
+                Speak("Блин, уже на работе потеряли походу. Пора за комп.");
             }
         }
 
