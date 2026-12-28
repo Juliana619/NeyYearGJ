@@ -39,7 +39,6 @@ namespace NewYearHustle
         private readonly TextMeshProUGUI emptyList;
         private readonly GameObject lossCondition;
         private readonly GameObject returnToResults;
-        private readonly GameObject nextDay;
         private readonly (UnityEngine.UI.Image Face, TextMeshProUGUI Caption) currentTab;
         private readonly (UnityEngine.UI.Image Face, TextMeshProUGUI Caption) completedTab;
         private readonly (UnityEngine.UI.Image Face, TextMeshProUGUI Caption) authorTab;
@@ -89,7 +88,7 @@ namespace NewYearHustle
 
         internal NasanaOrders(RectTransform pane, DesktopUi ui, ItemArt itemArt, ColleaguePortraits portraits,
             Action changed, Action<int> submit,
-            Action showResults, Action advanceDay)
+            Action showResults)
         {
             this.changed = changed;
             this.itemArt = itemArt;
@@ -106,11 +105,6 @@ namespace NewYearHustle
             ui.Label(results, "Caption", "К итогам смены", new Rect(4, 2, 144, 28), 14,
                 Palette.Ink, true, TextAlignmentOptions.Center);
             returnToResults = results.gameObject;
-            var advance = DesktopUi.Box(pane, "NextDay", 266, 576, 178, 32);
-            ui.Button(advance, Palette.Gold, advanceDay, out _);
-            ui.Label(advance, "Caption", "Следующая смена", new Rect(4, 2, 170, 28), 14,
-                Palette.Ink, true, TextAlignmentOptions.Center);
-            nextDay = advance.gameObject;
 
             var tabs = DesktopUi.Box(pane, "Tabs", 12, 73, ListWidth, 32);
             currentTab = BuildTab(tabs, ui, Tab.Current, "Текущие", 0, 112);
@@ -495,7 +489,6 @@ namespace NewYearHustle
             deliveryCount.text = $"Неделя {shift.Delivered} / {Shift.OrderCount}";
             bool shiftEnded = shift.Phase == ShiftPhase.Won || shift.Phase == ShiftPhase.Lost;
             lossCondition.SetActive(!shiftEnded && !shift.CanAdvanceDay);
-            nextDay.SetActive(shift.CanAdvanceDay);
             returnToResults.SetActive(shiftEnded);
             RenderTab(currentTab, selectedTab == Tab.Current);
             RenderTab(completedTab, selectedTab == Tab.Completed);

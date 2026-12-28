@@ -77,6 +77,9 @@ namespace NewYearHustle
         private TextMeshProUGUI occupancy;
         private TextMeshProUGUI mergeCost;
         private TextMeshProUGUI feedback;
+        private RectTransform endWorkday;
+        private RectTransform endWorkdayUnavailable;
+        private TextMeshProUGUI endWorkdayCaption;
         private WindowId focusedWindow;
         private int selected = -1;
         private int dragSource = -1;
@@ -260,7 +263,7 @@ namespace NewYearHustle
             {
                 FocusWindow(WindowId.Orders);
                 Refresh();
-            }, SubmitSelectedItem, ReturnToShiftResults, AdvanceDay);
+            }, SubmitSelectedItem, ReturnToShiftResults);
         }
 
         private void BuildPuddle()
@@ -435,8 +438,15 @@ namespace NewYearHustle
             var panel = DesktopUi.Box(root, "Feedback", 0, WorkHeight, Width, 38);
             ui.Frame(panel, Palette.Empty, inset: true);
             feedback = ui.Label(panel, "Message", "Выбери генератор. Для мержа перетащи один предмет на другой.",
-                new Rect(12, 3, Width - 337, 32), 15, Palette.Ink);
+                new Rect(12, 3, Width - 602, 32), 15, Palette.Ink);
             feedback.overflowMode = TextOverflowModes.Ellipsis;
+
+            endWorkday = DesktopUi.Box(panel, "EndWorkday", Width - 578, 3, 257, 32);
+            ui.Button(endWorkday, Palette.Gold, ClickEndWorkday, out _);
+            endWorkdayUnavailable = DesktopUi.Box(endWorkday, "Unavailable", 0, 0, 257, 32);
+            ui.Frame(endWorkdayUnavailable, new Color32(211, 215, 213, 255), inset: true);
+            endWorkdayCaption = ui.DisplayLabel(endWorkday, "Caption", "Завершить рабочий день",
+                new Rect(5, 2, 247, 28), 15, Palette.Ink, true, TextAlignmentOptions.Center);
             var roomButton = DesktopUi.Box(panel, "LeaveComputer", Width - 313, 3, 184, 32);
             ui.Button(roomButton, Palette.People, OpenRoom, out _);
             ui.Label(roomButton, "Caption", "Встать из-за ПК", new Rect(5, 2, 174, 28), 15, Palette.Ink, true,
@@ -717,6 +727,14 @@ namespace NewYearHustle
             chat.RestartDay(shift);
             ResetWindows();
             RefreshWithChat($"Смена {shift.Day} декабря началась заново.");
+        }
+
+        private void ClickEndWorkday()
+        {
+            if (shift.CanAdvanceDay)
+                AdvanceDay();
+            else if (shift.Phase == ShiftPhase.Playing && shift.DeliveredToday < shift.OrdersToday)
+                speech.Show("Я не могу закончить работу, у меня еще остались задачи :(");
         }
 
         private void AdvanceDay()
@@ -1109,6 +1127,8 @@ namespace NewYearHustle
         {
             RefreshWindows();
             taskbar.RenderTray(shift);
+            endWorkdayUnavailable.gameObject.SetActive(!shift.CanAdvanceDay);
+            endWorkdayCaption.color = shift.CanAdvanceDay ? Palette.Ink : Palette.Muted;
             room.Refresh(shift);
             occupancy.text = $"Занято {shift.Occupied} / {Shift.SlotCount}";
             RefreshTrashHint();
