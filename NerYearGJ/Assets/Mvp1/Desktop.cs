@@ -305,7 +305,7 @@ namespace NewYearHustle
         {
             catalogWindow = new DesktopWindow(workspace, ui, "Мои придумки", new Rect(260, 100, 588, 427),
                 FocusCatalog, CloseCatalog);
-            catalog = new ItemCatalog(catalogWindow.Content, ui, itemArt, GeneratorNames);
+            catalog = new ItemCatalog(catalogWindow.Content, ui, itemArt);
             catalogWindow.SetState(WindowState.Closed);
         }
 

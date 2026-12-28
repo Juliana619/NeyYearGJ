@@ -20,26 +20,19 @@ namespace NewYearHustle
             internal UnityEngine.UI.Image Icon;
         }
 
-        internal ItemCatalog(RectTransform content, DesktopUi ui, ItemArt art, IReadOnlyList<string> generators)
+        internal ItemCatalog(RectTransform content, DesktopUi ui, ItemArt art)
         {
             this.art = art;
             ui.Label(content, "ItemColumn", "Предмет", new Rect(70, 39, 195, 25), 15, Palette.Muted, true);
             ui.Label(content, "RecipeColumn", "Из чего собирается", new Rect(279, 39, 278, 25), 15, Palette.Muted, true);
             var scroll = ui.ScrollList(DesktopUi.Box(content, "Catalog", 12, 69, 564, 343));
-            var sources = new Dictionary<Item, string>();
-            for (int i = 0; i < generators.Count; i++)
-            foreach (Item item in Shift.PossibleItems((Generator)i))
-                sources[item] = generators[i];
-
             foreach (Item item in Enum.GetValues(typeof(Item)))
             {
-                if (item == Item.Empty)
+                var recipe = Shift.FindRecipe(item);
+                if (recipe.Product == Item.Empty)
                     continue;
 
-                var recipe = Shift.FindRecipe(item);
-                string ingredients = recipe.Product == Item.Empty
-                    ? $"Генератор «{sources[item]}»"
-                    : $"{Shift.Name(recipe.First)} + {Shift.Name(recipe.Second)}";
+                string ingredients = $"{Shift.Name(recipe.First)} + {Shift.Name(recipe.Second)}";
                 var row = DesktopUi.ListRow(scroll, item.ToString(), 52);
                 ui.Panel(row, Palette.Paper);
                 var iconBounds = DesktopUi.Box(row, "IconWell", 7, 5, 42, 42);
