@@ -45,6 +45,7 @@ namespace NewYearHustle
         private MusicPlayer player;
         private HeroSpeech speech;
         private GuideArrow trashArrow;
+        private GuideArrow endWorkdayArrow;
         private bool escapeHeld;
         private float revealResultsAt;
         private Shift shift = new Shift();
@@ -447,6 +448,7 @@ namespace NewYearHustle
             ui.Frame(endWorkdayUnavailable, new Color32(211, 215, 213, 255), inset: true);
             endWorkdayCaption = ui.DisplayLabel(endWorkday, "Caption", "Завершить рабочий день",
                 new Rect(5, 2, 247, 28), 15, Palette.Ink, true, TextAlignmentOptions.Center);
+            endWorkdayArrow = new GuideArrow(endWorkday, ui, "EndWorkdayArrow");
             var roomButton = DesktopUi.Box(panel, "LeaveComputer", Width - 313, 3, 184, 32);
             ui.Button(roomButton, Palette.People, OpenRoom, out _);
             ui.Label(roomButton, "Caption", "Встать из-за ПК", new Rect(5, 2, 174, 28), 15, Palette.Ink, true,
@@ -611,6 +613,7 @@ namespace NewYearHustle
             taskbar.TickNotifications();
             speech.Tick();
             trashArrow.Tick();
+            endWorkdayArrow.Tick();
             room.Tick(Time.deltaTime);
             TickWorkTutorial();
             nasana.TickFeedback();
@@ -744,6 +747,7 @@ namespace NewYearHustle
 
             if (generatorHelp.IsOpen)
                 CloseGeneratorHelp();
+            endWorkdayArrow.Hide();
             ClearHeldItem();
             nasana.BeginDay();
             Apply(shift.AdvanceDay);
@@ -766,6 +770,7 @@ namespace NewYearHustle
         private void ResetWindows(bool forTutorial = false)
         {
             ClearWorkTutorial();
+            endWorkdayArrow.Hide();
             SetDoskaInstalled(!forTutorial);
             generatorHelp.Reset(WindowState.Closed);
             catalogWindow.Reset(WindowState.Closed);
@@ -1057,6 +1062,18 @@ namespace NewYearHustle
 
                 return result;
             });
+
+            if (shift.Day == Week.FirstDay && shift.CanAdvanceDay && !endWorkdayArrow.IsVisible)
+                AnnounceFirstDayEnd();
+        }
+
+        private void AnnounceFirstDayEnd()
+        {
+            chat.ReceiveLenaMessage(shift, "Кажется, на сегодня закончили. Нажми на кнопку " +
+                "\"Завершить рабочий день\", чтобы перейти к следующему дню");
+            ChangeWindow(WindowId.Puddle, WindowState.Open);
+            endWorkdayArrow.Show(new Vector2((endWorkday.rect.width - GuideArrow.Width) / 2, -46));
+            audio.PlayNotification();
         }
 
         private void ClickTrash()
