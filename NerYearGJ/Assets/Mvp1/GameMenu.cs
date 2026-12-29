@@ -2,6 +2,7 @@ using System;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 
 namespace NewYearHustle
 {
@@ -20,9 +21,12 @@ namespace NewYearHustle
         private readonly CanvasGroup gameInput;
         private readonly RectTransform main;
         private readonly RectTransform mainDialog;
+        private readonly TitleArtwork artwork;
         private readonly RectTransform pause;
         private readonly RectTransform pauseButtons;
         private readonly RectTransform settings;
+        private readonly RectTransform settingsDialog;
+        private Action leaveAfterSwat;
 
         private Page page;
         private Page settingsReturn;
@@ -40,11 +44,17 @@ namespace NewYearHustle
 
             RectTransform root = Stretch(gameplay.parent, "GameMenu");
             main = Stretch(root, "MainMenu");
-            BuildMainWallpaper(main, ui);
-            mainDialog = Dialog(main, ui, "TitleWindow", "Новогодняя суета", 414, 294);
-            Button(mainDialog, ui, "Play", "Играть", new Rect(32, 71, 350, 52), Palette.People, play);
+            ui.Panel(main, Palette.Ink, input: true);
+            artwork = new TitleArtwork(Center(main, "Artwork", TitleArtwork.Width, TitleArtwork.Height), ui);
+            mainDialog = Dialog(main, ui, "TitleWindow", "Главное меню", 414, 294);
+            mainDialog.anchoredPosition = TitleArtwork.MonitorCenter;
+            Button(mainDialog, ui, "Play", "Играть", new Rect(32, 71, 350, 52), Palette.People, () =>
+            {
+                audio.StartMusic();
+                LeaveMain(play);
+            });
             Button(mainDialog, ui, "Settings", "Настройки", new Rect(32, 141, 350, 52), Palette.Empty, ShowSettings);
-            Button(mainDialog, ui, "Exit", "Выход", new Rect(32, 211, 350, 52), Palette.Empty, exitGame);
+            Button(mainDialog, ui, "Exit", "Выход", new Rect(32, 211, 350, 52), Palette.Empty, () => LeaveMain(exitGame));
 
             pause = Stretch(root, "PauseMenu");
             ui.Button(pause, new Color(0, 0, 0, 0.90f), ResumeFromPause, out _, bevel: false, clickSound: false).transition =
@@ -56,12 +66,12 @@ namespace NewYearHustle
             settings = Stretch(root, "SettingsMenu");
             var blocker = ui.Panel(settings, Color.clear, input: true);
             blocker.canvasRenderer.cullTransparentMesh = false;
-            RectTransform dialog = Dialog(settings, ui, "SettingsWindow", "Настройки", 484, 304);
-            VolumeSlider(dialog, ui, "Effects", "Громкость звука", 60, audio.EffectsVolume,
+            settingsDialog = Dialog(settings, ui, "SettingsWindow", "Настройки", 484, 304);
+            VolumeSlider(settingsDialog, ui, "Effects", "Громкость звука", 60, audio.EffectsVolume,
                 audio.SetEffectsVolume, audio.PlayClick);
-            VolumeSlider(dialog, ui, "Music", "Громкость музыки", 143, audio.MusicVolume,
+            VolumeSlider(settingsDialog, ui, "Music", "Громкость музыки", 143, audio.MusicVolume,
                 audio.SetMusicVolume);
-            Button(dialog, ui, "Back", "Назад", new Rect(318, 239, 140, 42), Palette.People, CloseSettings);
+            Button(settingsDialog, ui, "Back", "Назад", new Rect(318, 239, 140, 42), Palette.People, CloseSettings);
 
             Show(Page.Main);
         }
@@ -81,13 +91,6 @@ namespace NewYearHustle
             rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
             rect.anchoredPosition = Vector2.zero;
             return rect;
-        }
-
-        private static void BuildMainWallpaper(RectTransform parent, DesktopUi ui)
-        {
-            ui.Panel(parent, Palette.Ink, input: true);
-            RoomView.AddWallpaper(Stretch(parent, "RoomWallpaper"));
-            ui.Panel(Stretch(parent, "WallpaperShade"), new Color(0.035f, 0.105f, 0.085f, 0.59f));
         }
 
         private static RectTransform Dialog(RectTransform parent, DesktopUi ui, string name, string title,
@@ -162,6 +165,32 @@ namespace NewYearHustle
             }
         }
 
+        internal void Tick()
+        {
+            if (!main.gameObject.activeSelf)
+                return;
+
+            if (leaveAfterSwat == null && Pointer.current?.press.wasPressedThisFrame == true)
+                artwork.Swat();
+            artwork.Tick(Time.unscaledDeltaTime);
+
+            if (leaveAfterSwat != null && artwork.CanLeave)
+            {
+                Action leave = leaveAfterSwat;
+                leaveAfterSwat = null;
+                leave();
+            }
+        }
+
+        private void LeaveMain(Action action)
+        {
+            if (leaveAfterSwat != null)
+                return;
+
+            artwork.SwatIfIdle();
+            leaveAfterSwat = action;
+        }
+
         internal void BeginPlaying()
         {
             audio.StartMusic();
@@ -201,6 +230,9 @@ namespace NewYearHustle
 
         private void ShowSettings()
         {
+            if (leaveAfterSwat != null)
+                return;
+
             settingsReturn = page;
             audio.StartMusic();
             Show(Page.Settings);
@@ -231,9 +263,12 @@ namespace NewYearHustle
             gameplay.gameObject.SetActive(!showMain);
             gameInput.interactable = gameInput.blocksRaycasts = IsPlaying;
             main.gameObject.SetActive(showMain);
+            if (!showMain)
+                artwork.Reset();
             mainDialog.gameObject.SetActive(page == Page.Main);
             pause.gameObject.SetActive(showPause);
             pauseButtons.gameObject.SetActive(page == Page.Paused);
+            settingsDialog.anchoredPosition = showMain ? TitleArtwork.MonitorCenter : Vector2.zero;
             settings.gameObject.SetActive(page == Page.Settings);
             EventSystem.current?.SetSelectedGameObject(null);
         }

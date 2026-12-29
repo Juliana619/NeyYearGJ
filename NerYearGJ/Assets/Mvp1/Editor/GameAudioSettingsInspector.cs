@@ -39,7 +39,7 @@ namespace NewYearHustle
 
         private readonly Dictionary<AudioClip, string> musicLabels = new();
 
-        [MenuItem("Tools/Новогодняя суета/Аудиоменеджер")]
+        [MenuItem("Tools/" + GameIdentity.Name + "/Аудиоменеджер")]
         private static void Open()
         {
             var settings = AssetDatabase.LoadAssetAtPath<GameAudioSettings>(SettingsPath);

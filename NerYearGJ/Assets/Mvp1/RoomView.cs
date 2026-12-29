@@ -325,17 +325,6 @@ namespace NewYearHustle
             return image;
         }
 
-        internal static void AddWallpaper(RectTransform frame)
-        {
-            var fit = frame.gameObject.AddComponent<AspectRatioFitter>();
-            fit.aspectRatio = ArtWidth / ArtHeight;
-            fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
-            var layer = AddTexture(frame, "FullRoom", BackdropBounds, Load("FullRoom")).rectTransform;
-            layer.anchorMin = Vector2.zero;
-            layer.anchorMax = Vector2.one;
-            layer.offsetMin = layer.offsetMax = Vector2.zero;
-        }
-
         private static Texture2D Load(string name)
         {
             var texture = Resources.Load<Texture2D>("Room/" + name);

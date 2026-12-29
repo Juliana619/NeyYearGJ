@@ -639,6 +639,7 @@ namespace NewYearHustle
             }
 
             escapeHeld = escapeDown;
+            menu.Tick();
             if (!menu.IsPlaying || TickDayTitle())
                 return;
 
