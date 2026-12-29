@@ -95,6 +95,7 @@ namespace NewYearHustle
         private const int DeadlineSpacingMinutes = 15;
         private const int MinimumOpenMinutes = 90;
         private const int MistakeMoodCost = 1;
+        private const int DrawMissLimit = 3;
 
         // Цели темпа смен с 25 по 31 декабря.
         private static readonly int[] GoalMinutesByDay = { 175, 520, 690, 780, 595, 620, 665 };
@@ -104,6 +105,7 @@ namespace NewYearHustle
         private readonly HashSet<Item> discovered = new();
         private readonly List<Item>[] supplies = new List<Item>[GeneratorCount];
         private readonly List<Item>[] supplyBags = new List<Item>[GeneratorCount];
+        private readonly int[] missedDraws = new int[GeneratorCount];
         private readonly Random random;
         private readonly OrderStatus[] statuses = new OrderStatus[OrderCount];
         private readonly int[] deadlines = new int[OrderCount];
@@ -337,6 +339,7 @@ namespace NewYearHustle
             Overdue = 0;
             DeliveredToday = 0;
             OrdersToday = 0;
+            Array.Clear(missedDraws, 0, missedDraws.Length);
             foreach (Order order in Week.Orders)
             {
                 if (order.Day == day)
@@ -482,14 +485,7 @@ namespace NewYearHustle
             if (slot < 0)
                 return "Доска заполнена. Освободи клетку на доске.";
 
-            int index = (int)generator;
-            List<Item> bag = supplyBags[index];
-            if (bag.Count == 0)
-                bag.AddRange(supplies[index]);
-
-            int position = random.Next(bag.Count);
-            Item item = bag[position];
-            bag.RemoveAt(position);
+            Item item = DrawIngredient((int)generator);
             undrawnIngredients.Remove(item);
             board[slot] = item;
             Energy--;
@@ -497,6 +493,71 @@ namespace NewYearHustle
             Occupied++;
             Advance(DrawMinutes);
             return $"На доске появился предмет «{Name(item)}».";
+        }
+
+        private Item DrawIngredient(int generator)
+        {
+            List<Item> bag = supplyBags[generator];
+            if (bag.Count == 0)
+                bag.AddRange(supplies[generator]);
+
+            HashSet<Item> missing = MissingOrderIngredients();
+            List<Item> candidates = bag;
+            if (missedDraws[generator] >= DrawMissLimit)
+            {
+                List<Item> needed = bag.FindAll(missing.Contains);
+                // A needed ingredient may already have been drawn in this round of the bag.
+                if (needed.Count == 0)
+                    needed = supplies[generator].FindAll(missing.Contains);
+                if (needed.Count > 0)
+                    candidates = needed;
+            }
+
+            Item item = candidates[random.Next(candidates.Count)];
+            bag.Remove(item);
+            missedDraws[generator] = !missing.Contains(item) && supplies[generator].Exists(missing.Contains)
+                ? missedDraws[generator] + 1
+                : 0;
+            return item;
+        }
+
+        private HashSet<Item> MissingOrderIngredients()
+        {
+            var inventory = new Dictionary<Item, int>();
+            foreach (Item item in board)
+            {
+                if (item == Item.Empty)
+                    continue;
+                inventory.TryGetValue(item, out int count);
+                inventory[item] = count + 1;
+            }
+
+            var missing = new HashSet<Item>();
+            for (int i = 0; i < OrderCount; i++)
+            {
+                if (IsCurrentOrder(i))
+                    CollectMissingIngredients(OrderAt(i).Product, inventory, missing);
+            }
+            return missing;
+        }
+
+        private static void CollectMissingIngredients(Item item, Dictionary<Item, int> inventory, HashSet<Item> missing)
+        {
+            if (inventory.TryGetValue(item, out int count) && count > 0)
+            {
+                inventory[item] = count - 1;
+                return;
+            }
+
+            var recipe = FindRecipe(item);
+            if (recipe.Product == Item.Empty)
+            {
+                missing.Add(item);
+                return;
+            }
+
+            CollectMissingIngredients(recipe.First, inventory, missing);
+            CollectMissingIngredients(recipe.Second, inventory, missing);
         }
 
         internal bool TrySpendMoodOnHint()
