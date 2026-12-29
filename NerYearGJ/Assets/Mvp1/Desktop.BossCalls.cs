@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
 namespace NewYearHustle
 {
@@ -33,6 +34,8 @@ namespace NewYearHustle
         private int bossLine;
         private bool victoryCallFinished;
         private RectTransform victoryResults;
+        private RectTransform victorySummary;
+        private RectTransform showVictorySummary;
         private TextMeshProUGUI victoryOnTime;
         private TextMeshProUGUI victoryReplies;
         private TextMeshProUGUI victoryTime;
@@ -149,6 +152,7 @@ namespace NewYearHustle
         {
             CloseBossCall();
             victoryCallFinished = false;
+            SetVictorySummary(false);
             victoryResults.gameObject.SetActive(false);
         }
 
@@ -197,31 +201,60 @@ namespace NewYearHustle
         private void BuildVictoryResults()
         {
             victoryResults = DesktopUi.Box(root, "VictoryResults", 0, 0, Width, Height);
-            ui.Panel(victoryResults, Color.black, input: true);
-            ResultLine("Message", "Ура, премия осталась, а значит, кот получит вкусняшки к Новому году!", 125, 64, 25, true);
-            victoryOnTime = ResultLine("OnTime", "", 222, 34, 20);
-            victoryReplies = ResultLine("Replies", "", 262, 34, 20);
-            victoryTime = ResultLine("Time", "", 302, 34, 20);
-            ResultLine("Thanks", "Спасибо за прохождение!", 404, 40, 23, true);
-            ResultLine("Jam", "Игра сделана в рамках джема «Один Месяц — Одна Игра № 4».", 454, 35, 18);
-            ResultLine("Author", "By jusi619.", 492, 31, 17);
+            var art = victoryResults.gameObject.AddComponent<RawImage>();
+            art.texture = Resources.Load<Texture2D>("Room/Holidays/VictoryFireworks");
+            art.color = art.texture != null ? Color.white : Palette.Pine;
+            art.raycastTarget = true;
 
-            var replay = DesktopUi.Box(victoryResults, "Replay", 386, 573, 240, 48);
-            ui.Button(replay, Palette.Gold, StartFromResults, out _);
-            ui.ReadingLabel(replay, "Caption", "Начать заново", new Rect(8, 3, 224, 42),
-                18, Palette.Ink, true, TextAlignmentOptions.Center);
-            var completed = DesktopUi.Box(victoryResults, "CompletedOrders", 654, 573, 240, 48);
-            ui.Button(completed, Palette.People, ReviewCompletedOrders, out _);
-            ui.ReadingLabel(completed, "Caption", "Выполненные задачи", new Rect(8, 3, 224, 42),
-                17, Palette.Ink, true, TextAlignmentOptions.Center);
+            showVictorySummary = VictoryButton(victoryResults, "ShowSummary", "Итоги недели",
+                new Rect(Width - 196, Height - 60, 176, 40), Palette.People, () => SetVictorySummary(true));
+            victorySummary = DesktopUi.Box(victoryResults, "Summary", 0, 0, Width, Height);
+            ui.Panel(victorySummary, new Color(0.06f, 0.04f, 0.12f, 0.54f), input: true);
+            var card = DesktopUi.Box(victorySummary, "Card", (Width - 660) / 2, (Height - 322) / 2, 660, 322);
+            ui.Frame(card, Palette.Desktop);
+            var heading = DesktopUi.Box(card, "Heading", 4, 4, 652, 37);
+            ui.Panel(heading, Palette.Pine);
+            ui.DisplayLabel(heading, "Caption", "Итоги недели", new Rect(13, 3, 380, 31), 19, Palette.White, true);
+            VictoryButton(card, "BackToScene", "К сцене", new Rect(542, 8, 104, 29),
+                Palette.Empty, () => SetVictorySummary(false));
+
+            ResultLine(card, "Message", "Ура, премия осталась, а значит, кот получит вкусняшки к Новому году!",
+                51, 35, 18, true);
+            victoryOnTime = ResultLine(card, "OnTime", "", 98, 25, 16);
+            victoryReplies = ResultLine(card, "Replies", "", 125, 25, 16);
+            victoryTime = ResultLine(card, "Time", "", 152, 25, 16);
+            ResultLine(card, "Thanks", "Спасибо за прохождение!", 190, 26, 18, true);
+            ResultLine(card, "Jam", "Игра сделана в рамках джема «Один Месяц — Одна Игра № 4».", 219, 21, 14);
+            ResultLine(card, "Author", "By jusi619.", 240, 21, 14);
+            VictoryButton(card, "Replay", "Начать заново", new Rect(85, 271, 236, 38), Palette.Gold, StartFromResults);
+            VictoryButton(card, "CompletedOrders", "Выполненные задачи", new Rect(339, 271, 236, 38),
+                Palette.People, ReviewCompletedOrders);
+
+            SetVictorySummary(false);
             victoryResults.gameObject.SetActive(false);
         }
 
-        private TextMeshProUGUI ResultLine(string name, string text, float top, float height, float size, bool bold = false)
+        private void SetVictorySummary(bool show)
         {
-            const float width = 900;
-            var line = ui.ReadingLabel(victoryResults, name, text, new Rect((Width - width) / 2, top, width, height),
-                size, Color.white, bold, TextAlignmentOptions.Center);
+            victorySummary.gameObject.SetActive(show);
+            showVictorySummary.gameObject.SetActive(!show);
+        }
+
+        private RectTransform VictoryButton(RectTransform parent, string name, string caption, Rect rect,
+            Color fill, System.Action action)
+        {
+            var button = DesktopUi.Box(parent, name, rect.x, rect.y, rect.width, rect.height);
+            ui.Button(button, fill, action, out _);
+            ui.ReadingLabel(button, "Caption", caption, new Rect(6, 2, rect.width - 12, rect.height - 4),
+                16, Palette.Ink, true, TextAlignmentOptions.Center);
+            return button;
+        }
+
+        private TextMeshProUGUI ResultLine(RectTransform card, string name, string text, float top, float height,
+            float size, bool bold = false)
+        {
+            var line = ui.ReadingLabel(card, name, text, new Rect(16, top, card.rect.width - 32, height),
+                size, Palette.Ink, bold, TextAlignmentOptions.Center);
             line.textWrappingMode = TextWrappingModes.Normal;
             return line;
         }
