@@ -134,7 +134,8 @@ namespace NewYearHustle
             bossGate.gameObject.SetActive(false);
             BuildMusicPlayer();
             BuildDayTitle();
-            menu = new GameMenu(root, ui, audio, StartShift, LeaveShift, QuitGame);
+            menu = new GameMenu(root, ui, audio, StartShift, LeaveShift, QuitGame,
+                Debug.isDebugBuild ? SkipDayForTesting : null);
             BuildWorkTutorial();
             ResetWindows();
             Refresh();
@@ -489,7 +490,7 @@ namespace NewYearHustle
                 Refresh();
             }
 
-            menu.ShowPause();
+            menu.ShowPause(shift.CanSkipDayForTesting);
         }
 
         private void LeaveShift()
@@ -809,16 +810,33 @@ namespace NewYearHustle
 
         private void AdvanceDay()
         {
-            if (!shift.CanAdvanceDay)
+            if (shift.CanAdvanceDay)
+                EnterNextDay(shift.AdvanceDay);
+        }
+
+        private void SkipDayForTesting()
+        {
+            if (!Debug.isDebugBuild || !shift.CanSkipDayForTesting)
                 return;
 
+            menu.BeginPlaying();
+            room.Close();
+            if (!doskaInstalled)
+                ResetWindows();
+            reviewingOrders = false;
+            revealResultsAt = 0;
+            EnterNextDay(shift.SkipDayForTesting);
+        }
+
+        private void EnterNextDay(Func<string> advance)
+        {
             if (generatorHelp.IsOpen)
                 CloseGeneratorHelp();
             endWorkdayArrow.Hide();
             ClearHeldItem();
             nasana.BeginDay();
             ClearOrderNotices();
-            Apply(shift.AdvanceDay);
+            Apply(advance);
             chat.RememberDayStart();
             BeginRoomMorning();
         }
@@ -984,13 +1002,19 @@ namespace NewYearHustle
         private void DrawItem(Generator generator)
         {
             FocusWindow(WindowId.Board);
+            if (shift.Phase == ShiftPhase.Playing && shift.HasPendingIngredientOffers)
+            {
+                audio.PlayClick();
+                speech.Show(Shift.IngredientOfferHint);
+                return;
+            }
+
             bool tired = shift.Phase == ShiftPhase.Playing && shift.Energy == 0;
             int occupied = shift.Occupied;
             Apply(() => shift.Draw(generator));
             audio.Play(shift.Occupied > occupied ? GameSound.ItemDrawn : GameSound.Click);
             if (tired)
                 speech.Show(HeroSpeech.Tired);
-
         }
 
         internal void ClickSlot(int slot)

@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace NewYearHustle
 {
@@ -12,6 +14,10 @@ namespace NewYearHustle
         private const string AudioFolder = "Assets/Mvp1/Resources/Audio";
         private const string MusicFolder = AudioFolder + "/Music/";
         private const string SettingsPath = AudioFolder + "/AudioManager.asset";
+        private const float MaxGain = 2f;
+        private static readonly GUIContent Listen = new("Слушать", "Прослушать с текущей громкостью");
+        private static readonly GUIContent Stop = new("Стоп", "Остановить прослушивание");
+        private static GameAudioSettingsInspector activePreview;
 
         private static readonly Dictionary<string, string> EffectLabels = new(StringComparer.Ordinal)
         {
@@ -38,6 +44,9 @@ namespace NewYearHustle
         };
 
         private readonly Dictionary<AudioClip, string> musicLabels = new();
+        private Scene previewScene;
+        private AudioSource previewSource;
+        private AudioClip previewClip;
 
         [MenuItem("Tools/" + GameIdentity.Name + "/Аудиоменеджер")]
         private static void Open()
@@ -68,12 +77,17 @@ namespace NewYearHustle
             }
         }
 
+        private void OnDisable() => StopPreview();
+
         public override void OnInspectorGUI()
         {
-            EditorGUILayout.HelpBox("1 — исходная громкость, 0 — выключить. Общие ползунки игры применяются поверх этих уровней.",
-                MessageType.Info);
+            EditorGUILayout.HelpBox("«Слушать» проигрывает клип с уровнем ползунка. 1 — исходный уровень, 0 — тишина. " +
+                "В игре дополнительно учитывается общая громкость.", MessageType.Info);
             if (GUILayout.Button("Обновить список из проекта"))
+            {
+                StopPreview();
                 RefreshClips((GameAudioSettings)target);
+            }
 
             serializedObject.Update();
             DrawLevels("Звуки", serializedObject.FindProperty("effects"), isMusic: false);
@@ -99,8 +113,93 @@ namespace NewYearHustle
                 else
                     label = EffectLabels.TryGetValue(clip.name, out string effect) ? effect : clip.name;
 
-                EditorGUILayout.Slider(level.FindPropertyRelative("gain"), 0, 2, new GUIContent(label, clip.name));
+                var gain = level.FindPropertyRelative("gain");
+                bool listening = previewClip == clip;
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    EditorGUILayout.Slider(gain, 0, MaxGain, new GUIContent(label, clip.name));
+                    if (listening)
+                        SetPreviewGain(gain.floatValue);
+
+                    if (GUILayout.Button(listening ? Stop : Listen, GUILayout.Width(70)))
+                    {
+                        if (listening)
+                            StopPreview();
+                        else
+                            PlayPreview(clip, gain.floatValue);
+                    }
+                }
             }
+        }
+
+        private void PlayPreview(AudioClip clip, float gain)
+        {
+            if (activePreview != null)
+                activePreview.StopPreview();
+
+            previewScene = EditorSceneManager.NewPreviewScene();
+            var host = EditorUtility.CreateGameObjectWithHideFlags("Audio Manager Preview", HideFlags.HideAndDontSave,
+                typeof(AudioSource));
+            SceneManager.MoveGameObjectToScene(host, previewScene);
+            if (!UnityEngine.Object.FindObjectsByType<AudioListener>()
+                    .Any(listener => listener.isActiveAndEnabled))
+                host.AddComponent<AudioListener>();
+
+            previewSource = host.GetComponent<AudioSource>();
+            previewSource.playOnAwake = false;
+            previewSource.spatialBlend = 0f;
+            previewSource.bypassListenerEffects = true;
+            previewSource.bypassReverbZones = true;
+            previewClip = clip;
+            activePreview = this;
+
+            SetPreviewGain(gain);
+            // AudioSource.volume is limited to 1. The one-shot scale gives the slider room up to 2.
+            previewSource.PlayOneShot(clip, MaxGain);
+            EditorApplication.update += PollPreview;
+            EditorApplication.playModeStateChanged += StopPreviewOnPlayModeChange;
+            AssemblyReloadEvents.beforeAssemblyReload += StopPreview;
+            Repaint();
+        }
+
+        private void SetPreviewGain(float gain)
+        {
+            float volume = Mathf.Clamp01(gain / MaxGain);
+            if (!Mathf.Approximately(previewSource.volume, volume))
+                previewSource.volume = volume;
+        }
+
+        private void PollPreview()
+        {
+            if (previewClip == null || previewSource == null
+                || (!previewSource.isPlaying && previewClip.loadState != AudioDataLoadState.Loading))
+                StopPreview();
+        }
+
+        private void StopPreviewOnPlayModeChange(PlayModeStateChange _) => StopPreview();
+
+        private void StopPreview()
+        {
+            if (activePreview != this)
+                return;
+
+            EditorApplication.update -= PollPreview;
+            EditorApplication.playModeStateChanged -= StopPreviewOnPlayModeChange;
+            AssemblyReloadEvents.beforeAssemblyReload -= StopPreview;
+
+            if (previewSource != null)
+            {
+                previewSource.Stop();
+                DestroyImmediate(previewSource.gameObject);
+            }
+            if (previewScene.IsValid())
+                EditorSceneManager.ClosePreviewScene(previewScene);
+
+            activePreview = null;
+            previewClip = null;
+            previewSource = null;
+            previewScene = default;
+            Repaint();
         }
 
         private static void RefreshClips(GameAudioSettings settings)

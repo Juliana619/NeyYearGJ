@@ -24,6 +24,7 @@ namespace NewYearHustle
         private readonly TitleArtwork artwork;
         private readonly RectTransform pause;
         private readonly RectTransform pauseButtons;
+        private readonly UnityEngine.UI.Button testNextDay;
         private readonly RectTransform settings;
         private readonly RectTransform settingsDialog;
         private Action leaveAfterSwat;
@@ -36,7 +37,7 @@ namespace NewYearHustle
         internal bool IsPlaying => page == Page.Playing;
 
         internal GameMenu(RectTransform gameplay, DesktopUi ui, GameAudio audio, Action play,
-            Action leaveShift, Action exitGame)
+            Action leaveShift, Action exitGame, Action skipDayForTesting = null)
         {
             this.gameplay = gameplay;
             this.audio = audio;
@@ -59,9 +60,13 @@ namespace NewYearHustle
             pause = Stretch(root, "PauseMenu");
             ui.Button(pause, new Color(0, 0, 0, 0.90f), ResumeFromPause, out _, bevel: false, clickSound: false).transition =
                 UnityEngine.UI.Selectable.Transition.None;
-            pauseButtons = Center(pause, "PauseButtons", 284, 120);
-            Button(pauseButtons, ui, "Settings", "Настройки", new Rect(0, 0, 284, 52), Palette.People, ShowSettings);
-            Button(pauseButtons, ui, "MainMenu", "Выйти в меню", new Rect(0, 68, 284, 52), Palette.Empty, leaveShift);
+            int pauseWidth = skipDayForTesting == null ? 284 : 352;
+            pauseButtons = Center(pause, "PauseButtons", pauseWidth, skipDayForTesting == null ? 120 : 188);
+            Button(pauseButtons, ui, "Settings", "Настройки", new Rect(0, 0, pauseWidth, 52), Palette.People, ShowSettings);
+            Button(pauseButtons, ui, "MainMenu", "Выйти в меню", new Rect(0, 68, pauseWidth, 52), Palette.Empty, leaveShift);
+            if (skipDayForTesting != null)
+                testNextDay = Button(pauseButtons, ui, "TestNextDay", "Перейти к следующему дню",
+                    new Rect(0, 136, pauseWidth, 52), Palette.Gold, skipDayForTesting);
 
             settings = Stretch(root, "SettingsMenu");
             var blocker = ui.Panel(settings, Color.clear, input: true);
@@ -104,13 +109,14 @@ namespace NewYearHustle
             return window;
         }
 
-        private void Button(RectTransform parent, DesktopUi ui, string name, string caption, Rect bounds,
+        private UnityEngine.UI.Button Button(RectTransform parent, DesktopUi ui, string name, string caption, Rect bounds,
             Color fill, Action action)
         {
             RectTransform rect = DesktopUi.Box(parent, name, bounds.x, bounds.y, bounds.width, bounds.height);
-            ui.Button(rect, fill, action, out _);
+            var button = ui.Button(rect, fill, action, out _);
             ui.Label(rect, "Caption", caption, new Rect(8, 2, bounds.width - 16, bounds.height - 4),
                 19, Palette.Ink, true, TextAlignmentOptions.Center);
+            return button;
         }
 
         private static void VolumeSlider(RectTransform parent, DesktopUi ui, string name,
@@ -203,8 +209,10 @@ namespace NewYearHustle
             Show(Page.Main);
         }
 
-        internal void ShowPause()
+        internal void ShowPause(bool canSkipDayForTesting = false)
         {
+            if (testNextDay != null)
+                testNextDay.interactable = canSkipDayForTesting;
             audio.PlayClick();
             Show(Page.Paused);
         }

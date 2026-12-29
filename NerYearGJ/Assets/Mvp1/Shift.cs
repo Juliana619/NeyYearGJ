@@ -91,6 +91,7 @@ namespace NewYearHustle
         internal const int BreakEnergy = 12;
         internal const int BreakMood = 10;
         internal const int GeneratorCount = 3;
+        internal const string IngredientOfferHint = "Кажется, там коллеги написали что-то важное, надо проверить.";
 
         private const int DeadlineGraceMinutes = 120;
         private const int DeadlineSpacingMinutes = 15;
@@ -110,6 +111,7 @@ namespace NewYearHustle
         private readonly int[] deadlines = new int[OrderCount];
         private readonly Item[] deliveredItems = new Item[OrderCount];
         private readonly bool[] unlockedIngredients = new bool[Week.Unlocks.Length];
+        private readonly HashSet<Item> undrawnIngredients = new();
         private DayStart dayStart;
         private bool conductWarningIssued;
 
@@ -123,6 +125,7 @@ namespace NewYearHustle
             private readonly int[] deadlines;
             private readonly Item[] deliveredItems;
             private readonly bool[] unlocked;
+            private readonly HashSet<Item> undrawnIngredients;
             private readonly int occupied;
             private readonly int delivered;
             private readonly int onTimeDelivered;
@@ -142,6 +145,7 @@ namespace NewYearHustle
                 deadlines = (int[])shift.deadlines.Clone();
                 deliveredItems = (Item[])shift.deliveredItems.Clone();
                 unlocked = (bool[])shift.unlockedIngredients.Clone();
+                undrawnIngredients = new HashSet<Item>(shift.undrawnIngredients);
                 occupied = shift.Occupied;
                 delivered = shift.Delivered;
                 onTimeDelivered = shift.OnTimeDelivered;
@@ -167,6 +171,8 @@ namespace NewYearHustle
                 deadlines.CopyTo(shift.deadlines, 0);
                 deliveredItems.CopyTo(shift.deliveredItems, 0);
                 unlocked.CopyTo(shift.unlockedIngredients, 0);
+                shift.undrawnIngredients.Clear();
+                shift.undrawnIngredients.UnionWith(undrawnIngredients);
                 shift.discovered.Clear();
                 shift.discovered.UnionWith(discovered);
                 for (int i = 0; i < GeneratorCount; i++)
@@ -212,6 +218,24 @@ namespace NewYearHustle
         internal int OrdersToday { get; private set; }
         internal int Overdue { get; private set; }
         internal bool CanAdvanceDay => Phase == ShiftPhase.Playing && Day < Week.LastDay && DeliveredToday == OrdersToday;
+
+        internal bool CanSkipDayForTesting => Day < Week.LastDay && Phase is (ShiftPhase.Playing or ShiftPhase.Lost);
+
+        internal bool HasPendingIngredientOffers
+        {
+            get
+            {
+                for (int i = 0; i < Week.Unlocks.Length; i++)
+                {
+                    if (Week.Unlocks[i].Day <= Day && !unlockedIngredients[i])
+                        return true;
+                }
+
+                return false;
+            }
+        }
+
+        internal bool AwaitingIngredientCollection => HasPendingIngredientOffers || undrawnIngredients.Count > 0;
 
         internal static int OrderCount => Week.Orders.Length;
         internal static Order OrderAt(int index) => Week.Orders[index];
@@ -297,6 +321,31 @@ namespace NewYearHustle
 
             string result = OnPace ? "Смена завершена в целевое время." : "Смена завершена после цели по времени.";
             RecordPace();
+            return StartNextDay(result);
+        }
+
+        internal string SkipDayForTesting()
+        {
+            if (!CanSkipDayForTesting)
+                return "Следующая смена недоступна.";
+
+            // Close skipped orders so their prerequisites and the ending can still be tested.
+            for (int i = 0; i < OrderCount; i++)
+            {
+                if (!IsScheduled(i) || statuses[i] == OrderStatus.Delivered)
+                    continue;
+
+                statuses[i] = OrderStatus.Delivered;
+                deliveredItems[i] = OrderAt(i).Product;
+                Delivered++;
+            }
+
+            Phase = ShiftPhase.Playing;
+            return StartNextDay("Смена пропущена для тестирования.");
+        }
+
+        private string StartNextDay(string result)
+        {
             StartDay(Day + 1);
             OpenDueOrders();
             dayStart = new DayStart(this);
@@ -429,6 +478,7 @@ namespace NewYearHustle
             if (supplyBags[generator].Count > 0)
                 supplyBags[generator].Add(unlock.Item);
             unlockedIngredients[index] = true;
+            undrawnIngredients.Add(unlock.Item);
             return true;
         }
 
@@ -446,6 +496,9 @@ namespace NewYearHustle
             if (Phase != ShiftPhase.Playing)
                 return "Смена завершена.";
 
+            if (HasPendingIngredientOffers)
+                return IngredientOfferHint;
+
             if (Energy == 0)
                 return "Энергия закончилась. Возьми перерыв.";
 
@@ -461,6 +514,7 @@ namespace NewYearHustle
             int position = random.Next(bag.Count);
             Item item = bag[position];
             bag.RemoveAt(position);
+            undrawnIngredients.Remove(item);
             board[slot] = item;
             Energy--;
             Occupied++;

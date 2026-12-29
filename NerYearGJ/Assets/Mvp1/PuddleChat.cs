@@ -583,6 +583,8 @@ namespace NewYearHustle
                 var entry = Agenda[arrived];
                 if (entry.Day > shift.Day || (entry.Day == shift.Day && entry.Minute > shift.Minute))
                     break;
+                if ((entry.Social || entry.Call) && shift.AwaitingIngredientCollection)
+                    break;
 
                 int index = arrived++;
                 newMessages |= !entry.Call;
