@@ -46,10 +46,13 @@ namespace NewYearHustle
 
         internal void Hide() => bounds.gameObject.SetActive(false);
 
-        internal void DismissOnInput()
+        internal bool DismissOnInput()
         {
-            if (IsVisible && shownFrame < Time.frameCount)
-                Hide();
+            if (!IsVisible || Time.frameCount <= shownFrame)
+                return false;
+
+            Hide();
+            return true;
         }
 
         internal void Follow(Vector2 head)

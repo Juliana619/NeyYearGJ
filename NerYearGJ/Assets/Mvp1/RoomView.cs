@@ -6,7 +6,7 @@ using UnityEngine.UI;
 
 namespace NewYearHustle
 {
-    internal sealed class RoomView : IDisposable
+    internal sealed partial class RoomView : IDisposable
     {
         private const float ArtWidth = 1672;
         private const float ArtHeight = 941;
@@ -86,6 +86,7 @@ namespace NewYearHustle
         private readonly RawImage fridgeLight;
         private readonly RawImage shadow;
         private readonly RawImage player;
+        private readonly RoomDecorations decorations;
         private readonly RectTransform scanLine;
         private readonly Image scanFlash;
         private readonly Image sleepShade;
@@ -102,6 +103,8 @@ namespace NewYearHustle
         private Shift shift;
         private Prop hovered;
         private IntroStep intro;
+        private string introLine;
+        private bool decorationSpeech;
 
         private const float ComputerGuideOffsetX = -64;
         private enum IntroStep { None, Breakfast, Cat, Computer, MorningCall }
@@ -186,6 +189,7 @@ namespace NewYearHustle
             fridgeLight = AddTexture(scene, "FridgeLight", new Rect(120, 240, 460, 580), glow);
             shadow = AddTexture(scene, "FootShadow", Rect.zero, glow);
             player = AddTexture(scene, "Player", Rect.zero, atlas);
+            decorations = new RoomDecorations(scene, shadow.rectTransform, player.rectTransform, InspectDecoration);
             sleepShade = ui.Panel(DesktopUi.Box(root, "SleepShade", 0, 0, viewSize.x, viewSize.y), Color.clear);
 
             hud = DesktopUi.Box(root, "RoomHUD", 0, 0, viewSize.x, viewSize.y);
@@ -248,26 +252,26 @@ namespace NewYearHustle
             return prop;
         }
 
-        private static Texture2D MakeOutline(Texture2D source)
+        private static Texture2D MakeOutline(Texture2D source, int radius = OutlineRadius)
         {
-            int width = source.width + 2 * OutlineRadius;
-            int height = source.height + 2 * OutlineRadius;
+            int width = source.width + 2 * radius;
+            int height = source.height + 2 * radius;
             Color32[] input = source.GetPixels32();
             var pixels = new Color32[width * height];
             bool Solid(int x, int y) => x >= 0 && x < source.width && y >= 0 && y < source.height
                 && input[y * source.width + x].a >= 128;
 
-            for (int y = -OutlineRadius; y < source.height + OutlineRadius; y++)
+            for (int y = -radius; y < source.height + radius; y++)
             {
-                for (int x = -OutlineRadius; x < source.width + OutlineRadius; x++)
+                for (int x = -radius; x < source.width + radius; x++)
                 {
                     if (Solid(x, y))
                         continue;
 
-                    int nearest = OutlineRadius * OutlineRadius + 1;
-                    for (int dy = -OutlineRadius; dy <= OutlineRadius; dy++)
+                    int nearest = radius * radius + 1;
+                    for (int dy = -radius; dy <= radius; dy++)
                     {
-                        for (int dx = -OutlineRadius; dx <= OutlineRadius; dx++)
+                        for (int dx = -radius; dx <= radius; dx++)
                         {
                             int distance = dx * dx + dy * dy;
                             if (distance < nearest && Solid(x + dx, y + dy))
@@ -275,10 +279,10 @@ namespace NewYearHustle
                         }
                     }
 
-                    if (nearest <= OutlineRadius * OutlineRadius)
+                    if (nearest <= radius * radius)
                     {
                         byte alpha = nearest <= 4 ? (byte)230 : (byte)125;
-                        pixels[(y + OutlineRadius) * width + x + OutlineRadius] = new Color32(255, 255, 255, alpha);
+                        pixels[(y + radius) * width + x + radius] = new Color32(255, 255, 255, alpha);
                     }
                 }
             }
@@ -367,8 +371,8 @@ namespace NewYearHustle
         {
             root.gameObject.SetActive(true);
             feet = tutorial || greeting != null ? new Vector2(668, 829) : ComputerSeat + new Vector2(-32, 24);
-            DisplayWalking(Vector2.zero, 0);
             Refresh(currentShift);
+            DisplayWalking(Vector2.zero, 0);
             if (morningCall)
                 ShowIntro(IntroStep.MorningCall, greeting);
             else if (tutorial)
@@ -403,18 +407,31 @@ namespace NewYearHustle
 
         private Vector2 SpeechAnchorInHud()
         {
-            RectTransform actor = player.rectTransform;
+            RectTransform actor = decorations.HatBounds ?? player.rectTransform;
             Rect sprite = actor.rect;
             Vector3 aboveHead = actor.TransformPoint(new Vector3(sprite.center.x, sprite.yMax - sprite.height * 0.035f));
             Vector3 inHud = hud.InverseTransformPoint(aboveHead);
             return new Vector2(inHud.x, -inHud.y);
         }
 
-        private void Speak(string message)
+        private void Speak(string message, bool fromDecoration = false)
         {
+            decorationSpeech = fromDecoration;
+            if (intro != IntroStep.None && !fromDecoration)
+                introLine = message;
+
             ClearObjectFocus();
             speech.Show(message, SpeechAnchorInHud());
             skipIntroButton.transform.SetAsLastSibling();
+        }
+
+        private void InspectDecoration(string message)
+        {
+            if (!IsOpen || doing.HasValue || shift.Phase != ShiftPhase.Playing)
+                return;
+
+            destination = null;
+            Speak(message, fromDecoration: true);
         }
 
         private bool CheckIntroAction(RoomAction action)
@@ -463,6 +480,9 @@ namespace NewYearHustle
             fade.alpha = 1;
             hud.gameObject.SetActive(true);
             speech.Hide();
+            decorationSpeech = false;
+            introLine = null;
+            decorations.ClearHover();
             tooltip.gameObject.SetActive(false);
             sleepShade.color = Color.clear;
             shadow.color = ShadowTint;
@@ -476,6 +496,7 @@ namespace NewYearHustle
         internal void Refresh(Shift currentShift)
         {
             shift = currentShift;
+            decorations.SetDay(shift.Day);
             resources.text = $"{Shift.Clock(shift.Minute)}    Энергия {shift.Energy}/{Shift.MaxEnergy}    Настроение {shift.Mood}/{Shift.MaxMood}";
         }
 
@@ -483,6 +504,8 @@ namespace NewYearHustle
         {
             if (intro == IntroStep.None)
                 speech.DismissOnInput();
+            else if (decorationSpeech && speech.DismissOnInput() && introLine != null)
+                Speak(introLine);
         }
 
         internal void Tick(float seconds)
@@ -493,6 +516,7 @@ namespace NewYearHustle
             clock += seconds;
             introArrow.Tick();
             AnimateMonitor();
+            decorations.Tick(seconds);
             if (doing.HasValue)
             {
                 actionTime += seconds;
@@ -539,7 +563,7 @@ namespace NewYearHustle
             if (doing.HasValue || destination?.Action == RoomAction.Computer)
                 return;
 
-            Prop focus = hovered ?? nearest;
+            Prop focus = decorations.HasHover ? null : hovered ?? nearest;
             SetHighlight(focus);
             DisplayTooltip(focus);
         }
@@ -704,7 +728,7 @@ namespace NewYearHustle
             if (horizontal)
             {
                 if (passing)
-                    DrawWalkFrame(passingAtlas, SidePassingFrame, Frames[0].height, mirrored);
+                    DrawWalkFrame(passingAtlas, SidePassingFrame, Frames[0].height, mirrored, SidePassingHat);
                 else
                     DrawPlayer(step, feet, StandingScale, 0.5f, mirrored);
                 return;
@@ -712,13 +736,14 @@ namespace NewYearHustle
 
             int row = framePair == 2 ? 0 : 1;
             int pose = passing ? 1 : step * 2;
-            DrawWalkFrame(verticalWalkAtlas, VerticalWalkFrames[row, pose], Frames[framePair].height, false);
+            DrawWalkFrame(verticalWalkAtlas, VerticalWalkFrames[row, pose], Frames[framePair].height, false,
+                VerticalWalkHats[row, pose]);
         }
 
-        private void DrawWalkFrame(Texture2D texture, Rect frame, float standingHeight, bool mirrored)
+        private void DrawWalkFrame(Texture2D texture, Rect frame, float standingHeight, bool mirrored, HatPose hat)
         {
             float scale = StandingScale * standingHeight / frame.height;
-            DrawFrame(texture, frame, feet, scale, 0.5f, mirrored, 0);
+            DrawFrame(texture, frame, feet, scale, 0.5f, mirrored, 0, hat);
         }
 
         private void ResetWalkCycle()
@@ -728,10 +753,10 @@ namespace NewYearHustle
         }
 
         private void DrawPlayer(int index, Vector2 bottom, float scale, float center, bool flip = false, float turn = 0) =>
-            DrawFrame(atlas, Frames[index], bottom, scale, center, flip, turn);
+            DrawFrame(atlas, Frames[index], bottom, scale, center, flip, turn, FrameHats[index]);
 
         private void DrawFrame(Texture2D texture, Rect frame, Vector2 bottom, float scale, float center,
-            bool flip, float turn)
+            bool flip, float turn, HatPose hat)
         {
             player.texture = texture;
             Rect uv = SourceUv(frame, new Rect(0, 0, texture.width, texture.height));
@@ -740,7 +765,14 @@ namespace NewYearHustle
             DesktopUi.Place(player.rectTransform, new Rect(bottom.x - size.x * center, bottom.y - size.y,
                 size.x, size.y));
             player.rectTransform.localRotation = Quaternion.Euler(0, 0, turn);
-            player.color = NightTint;
+            decorations.PlaceHat(hat, frame.width, scale, flip);
+            TintActor(NightTint);
+        }
+
+        private void TintActor(Color tint)
+        {
+            player.color = tint;
+            decorations.TintHat(tint);
         }
 
         private void StartActivity(Prop prop)
@@ -751,6 +783,7 @@ namespace NewYearHustle
             destination = null;
             DisplayWalking(Vector2.zero, 0);
             ClearObjectFocus();
+            decorations.ClearHover();
             introArrow.Hide();
             if (prop.Action == RoomAction.Computer)
             {
@@ -833,7 +866,7 @@ namespace NewYearHustle
                 audio.PlayRoomActivity(GameSound.Bite);
             }
             DrawPlayer(bite ? 7 : 6, feet, StandingScale, 0.6f);
-            player.color = Color.Lerp(NightTint, FridgeTint, light);
+            TintActor(Color.Lerp(NightTint, FridgeTint, light));
         }
 
         private void SetFridgeOpen(bool open, float light)
@@ -841,6 +874,7 @@ namespace NewYearHustle
             fridgePlate.gameObject.SetActive(open);
             openFridge.gameObject.SetActive(open);
             fridge.Shape.enabled = !open;
+            decorations.SetFridgeOpen(open);
             fridgeLight.gameObject.SetActive(light > 0);
             fridgeLight.color = new Color(0.54f, 0.79f, 1, 0.55f * light);
         }
@@ -885,7 +919,7 @@ namespace NewYearHustle
             float actorOpacity = 1 - Mathf.SmoothStep(0, 1, progress * 3);
             Color actorTint = NightTint;
             actorTint.a *= actorOpacity;
-            player.color = actorTint;
+            TintActor(actorTint);
             Color shadowTint = ShadowTint;
             shadowTint.a *= actorOpacity;
             shadow.color = shadowTint;
@@ -895,6 +929,7 @@ namespace NewYearHustle
 
         public void Dispose()
         {
+            decorations.Dispose();
             foreach (Prop prop in props)
             {
                 UnityEngine.Object.Destroy(prop.Shape.sprite);
