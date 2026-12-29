@@ -51,7 +51,7 @@ namespace NewYearHustle
             recoveryNoticeTitle.text = title;
             recoveryNoticeAmount.text = amount;
             recoveryNoticeFace.color = color;
-            float top = room.IsOpen ? 62 : WorkHeight - 68;
+            float top = (room.IsOpen ? Height : WorkHeight) - 74;
             recoveryNoticePosition = new Vector2(Width - RecoveryNoticeWidth - 24, -top);
             recoveryNoticeStarted = Time.unscaledTime;
             recoveryNotice.SetAsLastSibling();
