@@ -552,10 +552,14 @@ namespace NewYearHustle
                 DisplayWalking(Vector2.zero, seconds);
             }
 
-            if (!doing.HasValue && feet != previousFeet && clock >= nextFootstepAt)
+            if (feet != previousFeet)
             {
-                audio.PlayFootstep();
-                nextFootstepAt = clock + StepDuration;
+                speech.Hide();
+                if (!doing.HasValue && clock >= nextFootstepAt)
+                {
+                    audio.PlayFootstep();
+                    nextFootstepAt = clock + StepDuration;
+                }
             }
 
             if (speech.IsVisible)
@@ -619,14 +623,13 @@ namespace NewYearHustle
             if (!CheckIntroAction(prop.Action))
                 return;
 
+            speech.Hide();
             if (prop.Action != RoomAction.Computer && shift.RoomRecovery(prop.Info) == (0, 0))
             {
                 destination = null;
                 Speak(Shift.RoomRefusal(prop.Action));
                 return;
             }
-            if (intro == IntroStep.None)
-                speech.Hide();
             destination = prop;
             if (prop.Action == RoomAction.Computer)
                 ClearObjectFocus();
