@@ -17,6 +17,7 @@ namespace NewYearHustle
         private const int PickerColumns = 3;
         private const int PickerTileWidth = 114;
         private const int PickerTileHeight = 109;
+        private const string PendingRepliesHint = "Я не могу завершить рабочий день, пока не отвечу на все сообщения =_=";
         private static readonly string[] GeneratorNames = { "Существа и растения", "Материалы", "Явления" };
 
         [SerializeField] private TMP_FontAsset font;
@@ -79,7 +80,7 @@ namespace NewYearHustle
         private TextMeshProUGUI overlayMessage;
         private TextMeshProUGUI overlayButton;
         private TextMeshProUGUI occupancy;
-        private TextMeshProUGUI mergeCost;
+        private UnityEngine.UI.Image mergeResourceIcon;
         private TextMeshProUGUI feedback;
         private RectTransform endWorkday;
         private RectTransform endWorkdayUnavailable;
@@ -213,9 +214,8 @@ namespace NewYearHustle
             const int gridHeight = 436;
             const int gridWidth = 782;
             RectTransform board = BuildWindow(WindowId.Board, new Rect(0, 0, boardWidth, WorkHeight));
-            ui.Label(board, "SupplyCosts",
-                $"Случайный предмет · {Shift.DrawMinutes} мин и 1 энергия",
-                new Rect(20, 38, 600, 22), 14, Palette.Muted);
+            BuildActionCost(board, "SupplyCosts", 20, 37,
+                BoardIcon.Draw, BoardIcon.Energy, 1, Shift.DrawMinutes);
             occupancy = ui.Label(board, "Occupancy", "", new Rect(610, 38, 188, 22), 14, Palette.Muted,
                 alignment: TextAlignmentOptions.MidlineRight);
 
@@ -265,8 +265,29 @@ namespace NewYearHustle
             ui.Button(ideasButton, Palette.People, OpenCatalog, out _);
             ui.Label(ideasButton, "Caption", "Мои придумки", new Rect(8, 3, 152, 28), 16, Palette.Ink, true,
                 TextAlignmentOptions.Center);
-            mergeCost = ui.Label(board, "MergeCost", "", new Rect(408, WorkHeight - 44, 390, 34),
-                14, Palette.Muted, alignment: TextAlignmentOptions.MidlineRight);
+            mergeResourceIcon = BuildActionCost(board, "MergeCost", 620, WorkHeight - 39,
+                BoardIcon.Merge, BoardIcon.Mood, Shift.MergeCost, Shift.MergeMinutes);
+        }
+
+        private UnityEngine.UI.Image BuildActionCost(Transform parent, string name, float x, float y,
+            BoardIcon action, BoardIcon resource, int amount, int minutes)
+        {
+            RectTransform row = DesktopUi.Box(parent, name, x, y, 178, 24);
+            AddBoardIcon(row, "Action", action, 0, 0, 24);
+            var resourceIcon = AddBoardIcon(row, "Resource", resource, 36, 2, 20);
+            ui.Label(row, "ResourceCost", $"-{amount}", new Rect(58, 0, 26, 24), 15, Palette.Muted);
+            AddBoardIcon(row, "Time", BoardIcon.Time, 92, 2, 20);
+            ui.Label(row, "TimeCost", $"{minutes} мин", new Rect(117, 0, 61, 24), 15, Palette.Muted);
+            return resourceIcon;
+        }
+
+        private UnityEngine.UI.Image AddBoardIcon(Transform parent, string name, BoardIcon icon,
+            float x, float y, float size)
+        {
+            var image = ui.Panel(DesktopUi.Box(parent, name, x, y, size, size), Color.white);
+            image.sprite = itemArt.Icon(icon);
+            image.enabled = image.sprite != null;
+            return image;
         }
 
         private void BuildOrders()
@@ -285,7 +306,7 @@ namespace NewYearHustle
             chat = new PuddleChat(content, ui, portraits, audio, itemArt, () =>
             {
                 FocusWindow(WindowId.Puddle);
-                Refresh();
+                RefreshWithChat(feedback.text);
             }, pictures, PictureSaved, DownloadDoska, OnTutorialHintGiven, ShowIngredientNotice, OnSocialReply);
             chat.Reset();
         }
@@ -794,24 +815,28 @@ namespace NewYearHustle
             RefreshWithChat($"Смена {shift.Day} декабря началась заново.");
         }
 
+        private bool CanEndWorkday => shift.CanAdvanceDay && !chat.HasPendingReplies;
+
         private void ClickEndWorkday()
         {
-            if (shift.CanAdvanceDay)
-            {
-                audio.Play(GameSound.EndWorkday);
-                AdvanceDay();
-            }
-            else if (shift.Phase == ShiftPhase.Playing && shift.DeliveredToday < shift.OrdersToday)
+            if (shift.Phase != ShiftPhase.Playing)
+                return;
+
+            if (!shift.TodaysOrdersDone)
             {
                 audio.PlayClick();
-                speech.Show("Я не могу закончить работу, у меня еще остались задачи :(");
+                speech.Show("Я не могу закончить работу, у меня ещё остались задачи :(");
             }
-        }
-
-        private void AdvanceDay()
-        {
-            if (shift.CanAdvanceDay)
+            else if (chat.HasPendingReplies)
+            {
+                audio.PlayClick();
+                speech.Show(PendingRepliesHint);
+            }
+            else if (CanEndWorkday)
+            {
+                audio.Play(GameSound.EndWorkday);
                 EnterNextDay(shift.AdvanceDay);
+            }
         }
 
         private void SkipDayForTesting()
@@ -1135,6 +1160,15 @@ namespace NewYearHustle
 
         private void MoveOrMerge(int from, int to)
         {
+            if (shift.TodaysOrdersDone && shift.ItemAt(to) != Item.Empty)
+            {
+                audio.PlayClick();
+                speech.Show(Shift.AfterWorkMergeHint);
+                feedback.text = string.Empty;
+                Refresh();
+                return;
+            }
+
             BoardMove move = BoardMove.None;
             Apply(() => shift.MoveOrMerge(from, to, out move));
             if (move is BoardMove.Merged or BoardMove.Rejected or BoardMove.Exhausted)
@@ -1161,8 +1195,6 @@ namespace NewYearHustle
                 {
                     nasana.ShowDeliveryFeedback(order);
                     audio.Play(GameSound.OrderDelivered);
-                    if (shift.Phase == ShiftPhase.Won)
-                        revealResultsAt = Time.time + NasanaOrders.DeliveryFeedbackSeconds;
                 }
                 else
                 {
@@ -1173,7 +1205,7 @@ namespace NewYearHustle
                 return result;
             });
 
-            if (shift.Day == Week.FirstDay && shift.CanAdvanceDay && !endWorkdayArrow.IsVisible)
+            if (shift.Day == Week.FirstDay && CanEndWorkday && !endWorkdayArrow.IsVisible)
                 AnnounceFirstDayEnd();
         }
 
@@ -1258,12 +1290,15 @@ namespace NewYearHustle
             puddle.Bounds.SetAsLastSibling();
             puddle.LockControls(false);
             bossGate.gameObject.SetActive(false);
-            Refresh();
+            RefreshWithChat(feedback.text);
         }
 
         private void RefreshWithChat(string result)
         {
             bool newCall = shift.Phase == ShiftPhase.Playing && !room.AwaitingWorkMessage && chat.Advance(shift);
+            if (!chat.HasPendingReplies && shift.TryCompleteWeek())
+                revealResultsAt = Time.time + NasanaOrders.DeliveryFeedbackSeconds;
+
             feedback.text = newCall ? result + " Звонок в Puddle." : result;
             Refresh();
         }
@@ -1283,13 +1318,14 @@ namespace NewYearHustle
             }
             RefreshWindows();
             taskbar.RenderTray(shift);
-            endWorkdayUnavailable.gameObject.SetActive(!shift.CanAdvanceDay);
-            endWorkdayCaption.color = shift.CanAdvanceDay ? Palette.Ink : Palette.Muted;
+            bool canEndWorkday = CanEndWorkday;
+            endWorkdayUnavailable.gameObject.SetActive(!canEndWorkday);
+            endWorkdayCaption.color = canEndWorkday ? Palette.Ink : Palette.Muted;
             room.Refresh(shift);
             occupancy.text = $"Занято {shift.Occupied} / {Shift.SlotCount}";
             RefreshTrashHint();
-            string mergeResource = shift.Mood > 0 ? "Настроение" : "Энергия";
-            mergeCost.text = $"Мерж · {mergeResource} -{Shift.MergeCost} · {Shift.MergeMinutes} мин";
+            mergeResourceIcon.sprite = itemArt.Icon(shift.Mood > 0 ? BoardIcon.Mood : BoardIcon.Energy);
+            mergeResourceIcon.enabled = mergeResourceIcon.sprite != null;
 
             for (int i = 0; i < supplyNames.Length; i++)
             {

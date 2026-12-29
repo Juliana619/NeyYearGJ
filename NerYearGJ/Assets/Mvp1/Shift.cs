@@ -91,6 +91,7 @@ namespace NewYearHustle
         internal const int BreakEnergy = 12;
         internal const int BreakMood = 10;
         internal const int GeneratorCount = 3;
+        internal const string AfterWorkMergeHint = "Ой, на сегодня хватит!";
         internal const string IngredientOfferHint = "Кажется, там коллеги написали что-то важное, надо проверить.";
 
         private const int DeadlineGraceMinutes = 120;
@@ -129,6 +130,7 @@ namespace NewYearHustle
             private readonly int occupied;
             private readonly int delivered;
             private readonly int onTimeDelivered;
+            private readonly int resourceSpendingActions;
             private readonly int friendlyReplies;
             private readonly int aggressiveReplies;
             private readonly double playSeconds;
@@ -149,6 +151,7 @@ namespace NewYearHustle
                 occupied = shift.Occupied;
                 delivered = shift.Delivered;
                 onTimeDelivered = shift.OnTimeDelivered;
+                resourceSpendingActions = shift.ResourceSpendingActions;
                 friendlyReplies = shift.FriendlyReplies;
                 aggressiveReplies = shift.AggressiveReplies;
                 playSeconds = shift.PlaySeconds;
@@ -162,6 +165,7 @@ namespace NewYearHustle
                 shift.Occupied = occupied;
                 shift.Delivered = delivered;
                 shift.OnTimeDelivered = onTimeDelivered;
+                shift.ResourceSpendingActions = resourceSpendingActions;
                 shift.FriendlyReplies = friendlyReplies;
                 shift.AggressiveReplies = aggressiveReplies;
                 shift.PlaySeconds = playSeconds;
@@ -210,6 +214,7 @@ namespace NewYearHustle
         internal int Occupied { get; private set; }
         internal int Delivered { get; private set; }
         internal int OnTimeDelivered { get; private set; }
+        internal int ResourceSpendingActions { get; private set; }
         internal int FriendlyReplies { get; private set; }
         internal int AggressiveReplies { get; private set; }
         internal int ColleagueReplies => FriendlyReplies + AggressiveReplies;
@@ -217,7 +222,8 @@ namespace NewYearHustle
         internal int DeliveredToday { get; private set; }
         internal int OrdersToday { get; private set; }
         internal int Overdue { get; private set; }
-        internal bool CanAdvanceDay => Phase == ShiftPhase.Playing && Day < Week.LastDay && DeliveredToday == OrdersToday;
+        internal bool TodaysOrdersDone => DeliveredToday == OrdersToday;
+        internal bool CanAdvanceDay => Phase == ShiftPhase.Playing && Day < Week.LastDay && TodaysOrdersDone;
 
         internal bool CanSkipDayForTesting => Day < Week.LastDay && Phase is (ShiftPhase.Playing or ShiftPhase.Lost);
 
@@ -517,6 +523,7 @@ namespace NewYearHustle
             undrawnIngredients.Remove(item);
             board[slot] = item;
             Energy--;
+            ResourceSpendingActions++;
             Occupied++;
             Advance(DrawMinutes);
             return $"На доске появился предмет «{Name(item)}».";
@@ -528,6 +535,7 @@ namespace NewYearHustle
                 return false;
 
             Mood -= HintMoodCost;
+            ResourceSpendingActions++;
             return true;
         }
 
@@ -558,6 +566,9 @@ namespace NewYearHustle
                 return "Предмет перемещён.";
             }
 
+            if (TodaysOrdersDone)
+                return AfterWorkMergeHint;
+
             move = BoardMove.Rejected;
             Item product = MergeResult(first, second);
             if (product == Item.Empty)
@@ -573,6 +584,7 @@ namespace NewYearHustle
                 return "Настроение и энергия закончились. Возьми перерыв.";
             }
 
+            ResourceSpendingActions++;
             move = BoardMove.Merged;
             board[from] = Item.Empty;
             board[to] = product;
@@ -610,22 +622,31 @@ namespace NewYearHustle
                 OnTimeDelivered++;
             Mood = Math.Min(MaxMood, Mood + DeliveryMood);
 
-            if (Delivered == OrderCount)
-            {
-                RecordPace();
-                Phase = ShiftPhase.Won;
-            }
-            else
+            if (Delivered < OrderCount)
                 OpenDueOrders();
 
             return late ? $"Заказ «{Name(order.Product)}» сдан с опозданием." : $"Заказ «{Name(order.Product)}» сдан.";
         }
 
+        internal bool TryCompleteWeek()
+        {
+            if (Phase != ShiftPhase.Playing || Delivered != OrderCount)
+                return false;
+
+            RecordPace();
+            Phase = ShiftPhase.Won;
+            return true;
+        }
+
         private string ApplyMistakeMoodCost(string message)
         {
             int cost = Math.Min(Mood, MistakeMoodCost);
+            if (cost == 0)
+                return message;
+
             Mood -= cost;
-            return cost > 0 ? $"{message} Настроение -{cost}." : message;
+            ResourceSpendingActions++;
+            return $"{message} Настроение -{cost}.";
         }
 
         internal string Discard(int slot)

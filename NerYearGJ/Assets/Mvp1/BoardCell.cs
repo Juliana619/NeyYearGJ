@@ -1,5 +1,4 @@
 using System.Collections;
-using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -14,7 +13,6 @@ namespace NewYearHustle
         private UnityEngine.UI.Image border;
         private UnityEngine.UI.Image tile;
         private UnityEngine.UI.Image icon;
-        private TextMeshProUGUI label;
         private GameObject dot;
         private bool dragged;
         private RectTransform face;
@@ -37,13 +35,9 @@ namespace NewYearHustle
             tile = ui.Panel(DesktopUi.Box(face, "Tile", 2, 2, size - 4, size - 4), Palette.Empty);
             dot = DesktopUi.Box(face, "GridDot", size / 2 - 2, size / 2 - 2, 4, 4).gameObject;
             ui.Panel((RectTransform)dot.transform, Palette.Line);
-            icon = ui.Panel(DesktopUi.Box(face, "Icon", 16, 8, size - 32, size - 32), Color.white);
-            label = ui.Label(face, "Item", "", new Rect(3, size - 22, size - 6, 18),
-                13, Palette.Ink, true, TextAlignmentOptions.Center);
-            label.enableAutoSizing = true;
-            label.fontSizeMin = 10;
-            label.fontSizeMax = 13;
-            label.overflowMode = TextOverflowModes.Ellipsis;
+            const float iconInset = 12;
+            float iconSize = size - 2 * iconInset;
+            icon = ui.Panel(DesktopUi.Box(face, "Icon", iconInset, iconInset, iconSize, iconSize), Color.white);
             flash = ui.Panel(DesktopUi.Box(face, "MergeFlash", 2, 2, size - 4, size - 4), Color.clear);
             for (int i = 0; i < sparks.Length; i++)
             {
@@ -53,38 +47,13 @@ namespace NewYearHustle
             }
         }
 
-        internal static string ShortName(Item item) => item switch
-        {
-            Item.Lantern => "Фонарик",
-            Item.MythicalCreature => "Существо",
-            _ => Shift.Name(item)
-        };
-
         internal void Render(Item item, bool selected, bool lifted)
         {
             Item shown = lifted ? Item.Empty : item;
             border.color = selected ? Palette.Warning : Palette.Line;
             tile.color = Palette.ItemColor(shown);
             itemArt.Render(icon, shown);
-            label.enabled = shown != Item.Empty;
-            FitCaption(shown == Item.Gingerbread);
-            label.text = ShortName(shown);
             dot.SetActive(shown == Item.Empty);
-        }
-
-        private void FitCaption(bool twoLines)
-        {
-            TextWrappingModes wrapping = twoLines ? TextWrappingModes.Normal : TextWrappingModes.NoWrap;
-            if (label.textWrappingMode == wrapping)
-                return;
-
-            label.textWrappingMode = wrapping;
-            float size = face.rect.width;
-            float iconInset = twoLines ? 22 : 16;
-            float captionHeight = twoLines ? 31 : 18;
-            DesktopUi.Place(icon.rectTransform, new Rect(iconInset, twoLines ? 5 : 8,
-                size - 2 * iconInset, size - 2 * iconInset));
-            DesktopUi.Place(label.rectTransform, new Rect(3, size - captionHeight - 4, size - 6, captionHeight));
         }
 
         internal void PlayMergeFeedback(bool success)

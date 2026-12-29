@@ -539,12 +539,6 @@ namespace NewYearHustle
         internal RectTransform OrderBounds(int index) => rows[index].Bounds;
         internal RectTransform OrderHeader(int index) => rows[index].Header;
 
-        internal void CollapseOrder()
-        {
-            if (expandedOrder >= 0)
-                ToggleOrder(expandedOrder);
-        }
-
         internal RectTransform GuideOrder(int index)
         {
             SelectTab(Tab.Current);

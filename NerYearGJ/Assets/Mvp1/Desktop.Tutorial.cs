@@ -517,7 +517,7 @@ namespace NewYearHustle
 
         private void BeginHintLesson()
         {
-            nasana.CollapseOrder();
+            windows[(int)WindowId.Puddle].PlaceLeftOf(windows[(int)WindowId.Orders]);
             chat.ReceiveLenaMessage(shift, AskColleaguesLine);
             ChangeWindow(WindowId.Puddle, WindowState.Open);
             TeachOrderStep(WorkIntroStep.RequestHint, AskColleaguesLine, chat.HelpBounds);
@@ -531,6 +531,7 @@ namespace NewYearHustle
             ClearWorkTutorial();
             tutorialCover.gameObject.SetActive(false);
             tutorialLayer.gameObject.SetActive(true);
+            FocusWindow(WindowId.Orders);
             tutorialLena.Show("Начни с воска. Остальные заказы можешь сделать сама.", 4);
         }
     }

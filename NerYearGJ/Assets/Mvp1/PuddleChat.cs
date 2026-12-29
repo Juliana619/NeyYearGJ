@@ -9,6 +9,7 @@ namespace NewYearHustle
     internal sealed class PuddleChat
     {
         private const double BusySeconds = 60;
+        private const int WorkActionsBetweenPosts = 3;
         private const int BossReplyRequired = -1;
         private const string BossName = "Начальник";
         private const string DoskaDownloadUrl = "https://doska.program/happynewyear/install";
@@ -111,6 +112,7 @@ namespace NewYearHustle
         {
             internal Colleague Contact;
             internal PuddleMessage View;
+            internal int Minute;
             internal bool Ringing;
             internal bool Answered;
             internal bool Declined;
@@ -169,6 +171,7 @@ namespace NewYearHustle
         private Colleague profile;
         private Colleague guidedContact;
         private int arrived;
+        private int nextColleaguePostAt;
         private DayStart dayStart;
         private PuddleMessage bossReply;
         private double replyClock;
@@ -178,6 +181,7 @@ namespace NewYearHustle
         private sealed class DayStart
         {
             internal int Arrived;
+            internal int NextColleaguePostAt;
             internal Colleague Selected;
             internal PuddleMessage[] IngredientPosts;
             internal bool[] SecondHints;
@@ -408,6 +412,29 @@ namespace NewYearHustle
         internal bool HasIncomingCall => HasCall();
         internal bool WaitingForBossReply => bossReply != null;
 
+        internal bool HasPendingReplies
+        {
+            get
+            {
+                if (WaitingForBossReply)
+                    return true;
+
+                for (int i = 0; i < arrived; i++)
+                {
+                    if (!posts[i].Answered && (posts[i].Ringing || Agenda[i].Replies.Length > 0))
+                        return true;
+                }
+
+                for (int i = 0; i < ingredientPosts.Length; i++)
+                {
+                    if (ingredientPosts[i] != null && !shift.IsIngredientUnlocked(i))
+                        return true;
+                }
+
+                return false;
+            }
+        }
+
         private bool HasCall(Colleague contact = null)
         {
             for (int i = 0; i < arrived; i++)
@@ -425,6 +452,7 @@ namespace NewYearHustle
             Array.Clear(posts, 0, posts.Length);
             Array.Clear(ingredientPosts, 0, ingredientPosts.Length);
             arrived = 0;
+            nextColleaguePostAt = 0;
             replyClock = 0;
             dayStart = null;
             bossReply = null;
@@ -459,6 +487,7 @@ namespace NewYearHustle
             dayStart = new DayStart
             {
                 Arrived = arrived,
+                NextColleaguePostAt = nextColleaguePostAt,
                 Selected = selected,
                 IngredientPosts = (PuddleMessage[])ingredientPosts.Clone(),
                 SecondHints = Array.ConvertAll(tasks, task => task.UseSecondIngredient),
@@ -496,6 +525,7 @@ namespace NewYearHustle
             }
             Array.Clear(posts, dayStart.Arrived, posts.Length - dayStart.Arrived);
             arrived = dayStart.Arrived;
+            nextColleaguePostAt = dayStart.NextColleaguePostAt;
             replyClock = dayStart.ReplyClock;
             dayStart.IngredientPosts.CopyTo(ingredientPosts, 0);
             for (int i = 0; i < ingredientPosts.Length; i++)
@@ -583,20 +613,26 @@ namespace NewYearHustle
                 var entry = Agenda[arrived];
                 if (entry.Day > shift.Day || (entry.Day == shift.Day && entry.Minute > shift.Minute))
                     break;
-                if ((entry.Social || entry.Call) && shift.AwaitingIngredientCollection)
+                bool colleaguePost = entry.Social || entry.Call;
+                if (colleaguePost && (shift.TodaysOrdersDone || shift.AwaitingIngredientCollection
+                    || shift.ResourceSpendingActions < nextColleaguePostAt))
                     break;
 
                 int index = arrived++;
+                int minute = colleaguePost ? shift.Minute : entry.Minute;
+                if (colleaguePost)
+                    nextColleaguePostAt = shift.ResourceSpendingActions + WorkActionsBetweenPosts;
                 newMessages |= !entry.Call;
                 Colleague contact = colleagues[entry.Author];
                 newCall |= entry.Call;
 
                 string text = entry.Call ? $"{contact.Name} звонит." : entry.Message;
-                PuddleMessage message = AddMessage(contact, contact.Name, entry.Minute, text, entry.Subject);
+                PuddleMessage message = AddMessage(contact, contact.Name, minute, text, entry.Subject);
                 posts[index] = new Post
                 {
                     Contact = contact,
                     View = message,
+                    Minute = minute,
                     Ringing = entry.Call,
                     ReplyDue = entry.Social
                         ? replyClock + UnityEngine.Random.Range(EarliestComplaintSeconds, LatestComplaintSeconds)
@@ -770,7 +806,7 @@ namespace NewYearHustle
                     post.View.SetText(entry.Message);
                     SetPostReplies(index);
                     if (selected.Messages[selected.Messages.Count - 1] == post.View)
-                        selected.Row.SetPreview(entry.Message, Shift.Clock(entry.Minute));
+                        selected.Row.SetPreview(entry.Message, Shift.Clock(post.Minute));
                     RefreshContactList();
                     RefreshFeed();
                     changed();

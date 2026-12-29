@@ -138,6 +138,19 @@ namespace NewYearHustle
 
         internal void SetTitle(string title) => titleLabel.text = title;
 
+        internal void PlaceLeftOf(DesktopWindow neighbor)
+        {
+            if (maximized)
+                ToggleMaximized();
+
+            const float gap = 8;
+            float maxX = Mathf.Max(0, workspace.rect.width - restoredRect.width);
+            float maxY = Mathf.Max(0, workspace.rect.height - restoredRect.height);
+            restoredRect.x = Mathf.Clamp(neighbor.Bounds.anchoredPosition.x - restoredRect.width - gap, 0, maxX);
+            restoredRect.y = Mathf.Clamp(restoredRect.y, 0, maxY);
+            ApplyBounds(restoredRect);
+        }
+
         internal void ToggleMaximized()
         {
             maximized = !maximized;
