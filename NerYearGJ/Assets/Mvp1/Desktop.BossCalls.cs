@@ -220,8 +220,8 @@ namespace NewYearHustle
             art.color = art.texture != null ? Color.white : Palette.Pine;
             art.raycastTarget = true;
 
-            showVictorySummary = VictoryButton(victoryResults, "ShowSummary", "Итоги недели",
-                new Rect(Width - 196, Height - 60, 176, 40), Palette.People, () => SetVictorySummary(true));
+            showVictorySummary = VictoryButton(victoryResults, "ShowSummary", "К итогам игры",
+                new Rect(Width - 212, Height - 60, 192, 40), Palette.People, () => SetVictorySummary(true));
             victorySummary = DesktopUi.Box(victoryResults, "Summary", 0, 0, Width, Height);
             ui.Panel(victorySummary, new Color(0.06f, 0.04f, 0.12f, 0.54f), input: true);
             var card = DesktopUi.Box(victorySummary, "Card", (Width - 660) / 2, (Height - 322) / 2, 660, 322);
@@ -229,7 +229,7 @@ namespace NewYearHustle
             var heading = DesktopUi.Box(card, "Heading", 4, 4, 652, 37);
             ui.Panel(heading, Palette.Pine);
             ui.DisplayLabel(heading, "Caption", "Итоги недели", new Rect(13, 3, 380, 31), 19, Palette.White, true);
-            VictoryButton(card, "BackToScene", "К сцене", new Rect(542, 8, 104, 29),
+            VictoryButton(heading, "Close", "×", new Rect(617, 5, 28, 27),
                 Palette.Empty, () => SetVictorySummary(false));
 
             ResultLine(card, "Message", "Ура, премия осталась, а значит, кот получит вкусняшки к Новому году!",
@@ -240,9 +240,7 @@ namespace NewYearHustle
             ResultLine(card, "Thanks", "Спасибо за прохождение!", 190, 26, 18, true);
             ResultLine(card, "Jam", "Игра сделана в рамках джема «Один Месяц — Одна Игра № 4».", 219, 21, 14);
             ResultLine(card, "Author", "By jusi619.", 240, 21, 14);
-            VictoryButton(card, "Replay", "Начать заново", new Rect(85, 271, 236, 38), Palette.Gold, StartFromResults);
-            VictoryButton(card, "CompletedOrders", "Выполненные задачи", new Rect(339, 271, 236, 38),
-                Palette.People, ReviewCompletedOrders);
+            VictoryButton(card, "MainMenu", "В меню", new Rect(212, 271, 236, 38), Palette.People, LeaveShift);
 
             SetVictorySummary(false);
             victoryResults.gameObject.SetActive(false);
