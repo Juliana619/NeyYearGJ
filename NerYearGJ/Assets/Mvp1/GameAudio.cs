@@ -29,7 +29,7 @@ namespace NewYearHustle
         private const string MusicPreference = "NewYearHustle.MusicVolume";
         private const float StepGain = 0.9f;
 
-        private readonly AudioSource music;
+        private readonly GameAudioSettings tuning;
         private readonly AudioSource effects;
         private readonly AudioSource footsteps;
         private readonly FadingSound fridge;
@@ -41,7 +41,7 @@ namespace NewYearHustle
         private bool settingsChanged;
 
         internal int EffectsVolume => Mathf.RoundToInt(effects.volume * 100);
-        internal int MusicVolume => Mathf.RoundToInt(music.volume * 100);
+        internal int MusicVolume => Playlist.Volume;
         internal MusicPlaylist Playlist { get; }
 
         internal GameAudio(Transform owner)
@@ -49,15 +49,16 @@ namespace NewYearHustle
             if (UnityEngine.Object.FindAnyObjectByType<AudioListener>() == null)
                 owner.gameObject.AddComponent<AudioListener>();
 
-            music = CreateSource(owner, "Music", PlayerPrefs.GetInt(MusicPreference, 28));
-            Playlist = new MusicPlaylist(music);
+            tuning = Resources.Load<GameAudioSettings>(GameAudioSettings.ResourcePath);
+            var music = CreateSource(owner, "Music", PlayerPrefs.GetInt(MusicPreference, 28));
+            Playlist = new MusicPlaylist(music, tuning);
             effects = CreateSource(owner, "Effects", PlayerPrefs.GetInt(EffectsPreference, 65));
             footsteps = CreateSource(owner, "Footsteps", 0);
             footsteps.clip = Load("slow-careful-step");
-            fridge = new FadingSound(CreateSource(owner, "Refrigerator", 0), Load("refrigerator-running"), 0.36f, loop: true);
-            cat = new FadingSound(CreateSource(owner, "Cat Purr", 0), Load("cat-purr-3d-surround-sound"), 0.6f, loop: true);
-            roomActivity = new FadingSound(CreateSource(owner, "Room Activity", 0));
-            call = new FadingSound(CreateSource(owner, "Incoming Call", 0),
+            fridge = new FadingSound(CreateSource(owner, "Refrigerator", 0), tuning, Load("refrigerator-running"), 0.36f, loop: true);
+            cat = new FadingSound(CreateSource(owner, "Cat Purr", 0), tuning, Load("cat-purr-3d-surround-sound"), 0.6f, loop: true);
+            roomActivity = new FadingSound(CreateSource(owner, "Room Activity", 0), tuning);
+            call = new FadingSound(CreateSource(owner, "Incoming Call", 0), tuning,
                 Load("Solstice-Five-Note-Completion-Chime"), 0.24f, loop: true);
             sounds = new()
             {
@@ -103,8 +104,9 @@ namespace NewYearHustle
         internal void Play(GameSound sound)
         {
             var (clip, gain) = sounds[sound];
-            if (clip != null && effects.volume > 0)
-                effects.PlayOneShot(clip, gain);
+            float volume = gain * (tuning?.EffectGain(clip) ?? 1f);
+            if (clip != null && effects.volume > 0 && volume > 0)
+                effects.PlayOneShot(clip, volume);
         }
 
         internal void PlayClick() => Play(GameSound.Click);
@@ -116,8 +118,9 @@ namespace NewYearHustle
 
             footsteps.pitch = alternateStep ? 1.06f : 0.96f;
             alternateStep = !alternateStep;
-            footsteps.volume = effects.volume * StepGain;
-            footsteps.Play();
+            UpdateFootstepVolume();
+            if (footsteps.volume > 0)
+                footsteps.Play();
         }
 
         internal void PlayRoomActivity(GameSound sound)
@@ -151,18 +154,21 @@ namespace NewYearHustle
 
         internal void SetEffectsVolume(int volume)
         {
-            SetVolume(effects, EffectsPreference, volume);
-            footsteps.volume = effects.volume * StepGain;
+            effects.volume = SetVolumePreference(EffectsPreference, volume);
+            UpdateFootstepVolume();
         }
 
-        internal void SetMusicVolume(int volume) => SetVolume(music, MusicPreference, volume);
+        internal void SetMusicVolume(int volume) => Playlist.SetVolume(SetVolumePreference(MusicPreference, volume));
 
-        private void SetVolume(AudioSource source, string preference, int volume)
+        private void UpdateFootstepVolume() =>
+            footsteps.volume = Mathf.Clamp01(effects.volume * StepGain * (tuning?.EffectGain(footsteps.clip) ?? 1f));
+
+        private float SetVolumePreference(string preference, int volume)
         {
             int value = Mathf.Clamp(volume, 0, 100);
-            source.volume = value / 100f;
             PlayerPrefs.SetInt(preference, value);
             settingsChanged = true;
+            return value / 100f;
         }
 
         internal void SaveSettings()
@@ -178,14 +184,17 @@ namespace NewYearHustle
         {
             private const float FadeSeconds = 0.14f;
             private readonly AudioSource source;
+            private readonly GameAudioSettings tuning;
             private float gain;
             private float level;
             private bool requested;
             private bool started;
 
-            internal FadingSound(AudioSource source, AudioClip clip = null, float gain = 0, bool loop = false)
+            internal FadingSound(AudioSource source, GameAudioSettings tuning, AudioClip clip = null, float gain = 0,
+                bool loop = false)
             {
                 this.source = source;
+                this.tuning = tuning;
                 this.gain = gain;
                 source.clip = clip;
                 source.loop = loop;
@@ -207,9 +216,10 @@ namespace NewYearHustle
 
             internal void Tick(float seconds, float volume, bool gameplay)
             {
-                bool active = requested && gameplay && volume > 0 && source.clip != null;
+                float mix = volume * gain * (tuning?.EffectGain(source.clip) ?? 1f);
+                bool active = requested && gameplay && mix > 0 && source.clip != null;
                 level = Mathf.MoveTowards(level, active ? 1 : 0, seconds / FadeSeconds);
-                source.volume = volume * gain * level;
+                source.volume = Mathf.Clamp01(mix * level);
                 if (active && !started)
                 {
                     source.Play();

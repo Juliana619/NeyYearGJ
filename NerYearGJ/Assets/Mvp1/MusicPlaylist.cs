@@ -12,6 +12,7 @@ namespace NewYearHustle
         private const string TrackPreferencePrefix = "NewYearHustle.MusicTrack.";
 
         private readonly AudioSource source;
+        private readonly GameAudioSettings tuning;
         private readonly AudioClip[] tracks;
         private readonly bool fallback;
         private readonly Dictionary<AudioClip, MusicTrackCredits.Entry> credits = new();
@@ -22,6 +23,7 @@ namespace NewYearHustle
         private readonly List<int> candidates = new();
         private readonly List<int> history = new();
         private bool startedTrack;
+        private float masterVolume;
 
         internal event Action Changed;
 
@@ -29,6 +31,7 @@ namespace NewYearHustle
         internal bool Shuffle { get; private set; }
         internal bool RepeatTrack { get; private set; }
         internal int TrackCount => tracks.Length;
+        internal int Volume => Mathf.RoundToInt(masterVolume * 100);
         internal int IncludedCount { get; private set; }
         internal int CurrentTrack { get; private set; } = -1;
         internal bool CanGoNext => IncludedCount > (CurrentTrack >= 0 && included[CurrentTrack] ? 1 : 0);
@@ -50,9 +53,11 @@ namespace NewYearHustle
             }
         }
 
-        internal MusicPlaylist(AudioSource source)
+        internal MusicPlaylist(AudioSource source, GameAudioSettings tuning)
         {
             this.source = source;
+            this.tuning = tuning;
+            masterVolume = source.volume;
             MusicEnabled = PlayerPrefs.GetInt(EnabledPreference, 1) != 0;
             Shuffle = PlayerPrefs.GetInt(ShufflePreference, 1) != 0;
             RepeatTrack = PlayerPrefs.GetInt(RepeatPreference) != 0;
@@ -125,6 +130,7 @@ namespace NewYearHustle
 
         internal void Tick()
         {
+            ApplyVolume();
             if (!MusicEnabled || !startedTrack || AudioListener.pause || source.isPlaying
                 || source.clip.loadState == AudioDataLoadState.Loading)
                 return;
@@ -133,6 +139,19 @@ namespace NewYearHustle
                 Select(CurrentTrack);
             else
                 Advance();
+        }
+
+        internal void SetVolume(float volume)
+        {
+            masterVolume = volume;
+            ApplyVolume();
+        }
+
+        private void ApplyVolume()
+        {
+            float volume = Mathf.Clamp01(masterVolume * (tuning?.MusicGain(source.clip) ?? 1f));
+            if (!Mathf.Approximately(source.volume, volume))
+                source.volume = volume;
         }
 
         internal void TogglePlayback()
@@ -293,6 +312,7 @@ namespace NewYearHustle
         {
             source.Stop();
             source.clip = index >= 0 ? tracks[index] : null;
+            ApplyVolume();
             CurrentTrack = index;
             startedTrack = false;
             if (Shuffle && index >= 0)

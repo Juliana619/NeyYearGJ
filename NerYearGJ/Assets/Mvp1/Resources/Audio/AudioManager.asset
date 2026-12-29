@@ -1,0 +1,82 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 22bbc7e2b77b4be785fcead846557e7e, type: 3}
+  m_Name: AudioManager
+  m_EditorClassIdentifier: Assembly-CSharp::NewYearHustle.GameAudioSettings
+  effects:
+  - clip: {fileID: 8300000, guid: a02c50b17c6d93e44baf4edd8f33ce92, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: 3d6eeec772276b842a6b4834db8ddbef, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: b06dce75b10591141acd17d1786b49fc, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: 742233505c0881a4b81c40b31f4d093a, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: 4380fae35dd7e91429d0e60d5d21333a, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: 5c2653d9402be4548ac645b6420005b2, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: ea6ad2d889008384fbee27a29f4f8a3b, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: 1dbef89343fe87543a95ea7b14e0f489, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: bc8d2b4ecd6cc2f49b3e74e0effb0719, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: ff15b323b42307b40ae24321b7e08614, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: 2a7acf0b55c05294ba839c85ec4cb927, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: 69a9474530de51642ab01143e8168410, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: a95a5cef60e121e408abdb7865a92f76, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: 685c2a6a7e20e2b45a8b93ff83f6677a, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: 34738500c7b783744b8b30cc693756bd, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: 1f6cb31d86ba4990acb6b03997b8e943, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: d200e1dd47934c899b0a5c267f9b309c, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: 786c0fbaa2d7f79438556b0f91322f11, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: a1bb3992117887f4ab670c64d25716f9, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: 05c362db02e412943839038e9f918e3b, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: c7d37421c903d3042b40dd7a1cee792c, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: b822705827e70484994ded9243e969b4, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: 2798d488b13f5324fbc478dd6d19877d, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: a69f256fc8466a841b754c15e98b26c9, type: 3}
+    gain: 1
+  music:
+  - clip: {fileID: 8300000, guid: 52caa16e8f9cd7c499df268bc5438266, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: e4e4f1002497fae48b477ca9d2367233, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: b1a2080cd701a58478036dbcd6053700, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: 363c06492d3c3e145ae2f98357c78813, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: e0178dc3d375c7946a8a01eb7a280584, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: 5ccead9857b8ff342a2e5fb0c0d37776, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: 24d976ef040902a418d7a7fa21aed4d5, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: 9a28fd335402ce6428c3bba62b204dac, type: 3}
+    gain: 1
+  - clip: {fileID: 8300000, guid: 6799f1afb0344e45bcd3c2d2e36b73bc, type: 3}
+    gain: 1
