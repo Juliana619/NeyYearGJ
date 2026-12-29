@@ -27,6 +27,7 @@ namespace NewYearHustle
     {
         private const string EffectsPreference = "NewYearHustle.EffectsVolume";
         private const string MusicPreference = "NewYearHustle.MusicVolume";
+        private const int DefaultVolume = 50;
         private const float StepGain = 0.9f;
 
         private readonly GameAudioSettings tuning;
@@ -50,9 +51,9 @@ namespace NewYearHustle
                 owner.gameObject.AddComponent<AudioListener>();
 
             tuning = Resources.Load<GameAudioSettings>(GameAudioSettings.ResourcePath);
-            var music = CreateSource(owner, "Music", PlayerPrefs.GetInt(MusicPreference, 28));
+            var music = CreateSource(owner, "Music", PlayerPrefs.GetInt(MusicPreference, DefaultVolume));
             Playlist = new MusicPlaylist(music, tuning);
-            effects = CreateSource(owner, "Effects", PlayerPrefs.GetInt(EffectsPreference, 65));
+            effects = CreateSource(owner, "Effects", PlayerPrefs.GetInt(EffectsPreference, DefaultVolume));
             footsteps = CreateSource(owner, "Footsteps", 0);
             footsteps.clip = Load("slow-careful-step");
             fridge = new FadingSound(CreateSource(owner, "Refrigerator", 0), tuning, Load("refrigerator-running"), 0.36f, loop: true);
