@@ -9,13 +9,14 @@ namespace NewYearHustle
     internal sealed class PuddleChat
     {
         private const double BusySeconds = 60;
+        private const int BossReplyRequired = -1;
         private const string BossName = "Начальник";
         private const string DoskaDownloadUrl = "https://doska.program/happynewyear/install";
         private static readonly (string Message, string Reply)[] BossWarnings =
         {
             ("Ты просрочила задачу! На тебя вообще можно положиться? Еще раз такое повторится и я буду очень-очень зол!",
                 "Извините, пожалуйста. Я постараюсь больше не косячить :("),
-            ("Ты что расслабилась, я не понял? На носу новый год, работы дофига! Работай нормально, иначе лишу тебя премии!",
+            ("Ты что расслабилась, я не понял? На носу Новый год, работы дофига! Работай нормально, иначе лишу тебя премии!",
                 "Я что-то не уследила за временем, извините. Не лишайте, пожалуйста, я хочу коту подарок сделать!"),
             ("Ну ты даешь, просрочить три задачи за день! Ты всех нас подвела! Остаешься без премии!!!!!!!!",
                 "Простите...")
@@ -38,7 +39,6 @@ namespace NewYearHustle
             internal ScrollRect Feed;
             internal int Unread;
             internal bool ScrollToLatest;
-            internal bool GaveHelp;
             internal double BusyUntil;
 
             internal Colleague(string name, string role, string about, PortraitArt portrait)
@@ -172,6 +172,8 @@ namespace NewYearHustle
         private DayStart dayStart;
         private PuddleMessage bossReply;
         private double replyClock;
+        private int displayedDialogStatus = int.MinValue;
+        private int displayedProfileStatus = int.MinValue;
 
         private sealed class DayStart
         {
@@ -190,7 +192,6 @@ namespace NewYearHustle
             private readonly int messages;
             private readonly int unread;
             private readonly int order;
-            private readonly bool gaveHelp;
             private readonly double busyUntil;
             private readonly string preview;
             private readonly string clock;
@@ -201,7 +202,6 @@ namespace NewYearHustle
                 messages = contact.Messages.Count;
                 unread = contact.Unread;
                 order = contact.Row.Bounds.GetSiblingIndex();
-                gaveHelp = contact.GaveHelp;
                 busyUntil = contact.BusyUntil;
                 preview = contact.Row.Preview;
                 clock = contact.Row.Clock;
@@ -217,7 +217,6 @@ namespace NewYearHustle
                     contact.Messages.RemoveAt(i);
                 }
                 contact.Unread = unread;
-                contact.GaveHelp = gaveHelp;
                 contact.BusyUntil = busyUntil;
                 contact.ScrollToLatest = true;
                 contact.Row.SetPreview(preview, clock);
@@ -444,7 +443,6 @@ namespace NewYearHustle
                 contact.Messages.Clear();
                 contact.Unread = 0;
                 contact.ScrollToLatest = true;
-                contact.GaveHelp = false;
                 contact.BusyUntil = 0;
                 contact.Row.SetPreview("Нет сообщений", "");
                 contact.Row.Bounds.SetAsLastSibling();
@@ -682,21 +680,32 @@ namespace NewYearHustle
 
         internal void UpdateBusy(double now)
         {
-            bool expired = false;
-            foreach (Colleague contact in colleagues.Values)
+            if (selected != null)
             {
-                if (contact.BusyUntil > 0 && now >= contact.BusyUntil)
-                {
-                    contact.BusyUntil = 0;
-                    expired = true;
-                }
+                int status = WaitingForBossReply ? BossReplyRequired : BusyTimeLeft(selected, now);
+                SetStatus(dialogStatus, status, Palette.Gold, Palette.Empty, ref displayedDialogStatus);
             }
 
-            if (expired)
+            if (profile != null)
+                SetStatus(profileStatus, BusyTimeLeft(profile, now), Palette.Warning, Palette.Muted, ref displayedProfileStatus);
+        }
+
+        private static int BusyTimeLeft(Colleague contact, double now) =>
+            (int) Math.Ceiling(Math.Max(0, contact.BusyUntil - now));
+
+        private static void SetStatus(TextMeshProUGUI label, int seconds, Color busy, Color available, ref int displayed)
+        {
+            if (seconds == displayed)
+                return;
+
+            displayed = seconds;
+            label.text = seconds switch
             {
-                RefreshHeader();
-                RefreshProfile();
-            }
+                BossReplyRequired => "Нужен ответ",
+                0 => "На связи",
+                _ => $"Занят · {seconds / 60}:{seconds % 60:00}"
+            };
+            label.color = seconds == 0 ? available : busy;
         }
 
         private void SavePicture(DesktopPicture picture)
@@ -860,9 +869,7 @@ namespace NewYearHustle
 
         private void RefreshHeader()
         {
-            bool busy = selected.BusyUntil > 0;
-            dialogStatus.text = WaitingForBossReply ? "Нужен ответ" : busy ? "Занят" : "На связи";
-            dialogStatus.color = WaitingForBossReply || busy ? Palette.Gold : Palette.Empty;
+            UpdateBusy(Time.realtimeSinceStartupAsDouble);
             dialogHelp.gameObject.SetActive(selected.Name != BossName);
             dialogHelp.interactable = HasHelpTask(selected);
         }
@@ -979,9 +986,7 @@ namespace NewYearHustle
             if (profile == null)
                 return;
 
-            bool busy = profile.BusyUntil > 0;
-            profileStatus.text = busy ? "Занят" : "На связи";
-            profileStatus.color = busy ? Palette.Warning : Palette.Muted;
+            UpdateBusy(Time.realtimeSinceStartupAsDouble);
             bool hasTasks = false;
             for (int i = 0; i < tasks.Length; i++)
             {
@@ -999,18 +1004,10 @@ namespace NewYearHustle
             if (!HasHelpTask(contact))
                 return;
 
-            double now = Time.realtimeSinceStartupAsDouble;
-            UpdateBusy(now);
-            if (contact.BusyUntil > 0 || contact.GaveHelp)
+            if (contact.BusyUntil > Time.realtimeSinceStartupAsDouble)
             {
-                if (contact.GaveHelp)
-                {
-                    contact.GaveHelp = false;
-                    contact.BusyUntil = now + BusySeconds;
-                }
-
                 AddOwnMessage(contact, "Помоги с задачей.");
-                AddMessage(contact, contact.Name, shift.Minute, "Пока не могу помочь. Напиши через минуту.");
+                AddMessage(contact, contact.Name, shift.Minute, "Пока не могу помочь. Напиши чуть позже.");
                 ReturnToConversation(contact);
             }
             else if (!shift.CanRequestHint)
@@ -1031,12 +1028,16 @@ namespace NewYearHustle
                 return;
 
             HelpTask task = tasks[order];
+            Colleague contact = task.Owner;
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (contact.BusyUntil > now)
+                return;
+
             OrderBrief brief = OrderBrief.For(Shift.OrderAt(order));
             Item item = Shift.HintIngredientFor(Shift.OrderAt(order).Product, task.UseSecondIngredient);
             if (item == Item.Empty)
                 return;
 
-            Colleague contact = task.Owner;
             if (!shift.TrySpendMoodOnHint())
             {
                 ShowNoMood(contact);
@@ -1044,7 +1045,7 @@ namespace NewYearHustle
             }
 
             task.UseSecondIngredient = !task.UseSecondIngredient;
-            contact.GaveHelp = true;
+            contact.BusyUntil = now + BusySeconds;
             AddOwnMessage(contact, $"Помоги с задачей «{brief.Title}».");
             AddMessage(contact, contact.Name, shift.Minute, $"Попробуй «{Shift.Name(item)}».");
             ReturnToConversation(contact);
