@@ -71,7 +71,7 @@ namespace NewYearHustle
                 int index = i;
                 RectTransform row = DesktopUi.ListRow(list, $"Track{i + 1}", TrackHeight);
                 tracks[i] = AddToggle(row, rowWidth, TrackHeight, playlist.TitleAt(i),
-                    () => playlist.ToggleTrack(index), playlist.ArtistAt(i));
+                    () => playlist.ToggleTrack(index), playlist.ArtistAt(i), () => playlist.PlayTrack(index));
                 FitSingleLine(tracks[i].Caption, 13);
             }
 
@@ -96,11 +96,14 @@ namespace NewYearHustle
         }
 
         private ToggleView AddToggle(RectTransform bounds, float width, float height, string caption,
-            Action action, string byline = "")
+            Action action, string byline = "", Action playTrack = null)
         {
-            ui.Button(bounds, Palette.Empty, FocusThen(action), out var face);
+            ui.Button(bounds, Palette.Empty, FocusThen(playTrack ?? action), out var face);
             RectTransform check = DesktopUi.Box(bounds, "Checkbox", 11, (height - 17) * 0.5f, 17, 17);
-            ui.Frame(check, Palette.Paper, inset: true);
+            if (playTrack == null)
+                ui.Frame(check, Palette.Paper, inset: true);
+            else
+                ui.Button(check, Palette.Paper, FocusThen(action), out _);
             var mark = ui.Panel(DesktopUi.Box(check, "Mark", 4, 4, 9, 9), Palette.Pine);
 
             bool hasArtist = !string.IsNullOrEmpty(byline);
@@ -132,11 +135,12 @@ namespace NewYearHustle
             title.text = hasTrack ? playlist.TitleAt(current) : tracks.Length > 0 ? "Плейлист пуст" : "Нет треков";
             artist.text = hasTrack ? playlist.ArtistAt(current) : "";
             status.text = hasTrack ? (playlist.MusicEnabled ? "Играет" : "На паузе") : "";
-            trackCount.text = hasTrack ? $"{playlist.CurrentNumber} / {playlist.IncludedCount}" : "";
+            trackCount.text = hasTrack && playlist.IsIncluded(current)
+                ? $"{playlist.CurrentNumber} / {playlist.IncludedCount}" : "";
             playbackCaption.text = playlist.MusicEnabled && hasTrack ? "Пауза" : "Играть";
             play.interactable = hasTrack;
             previous.interactable = playlist.CanGoBack;
-            next.interactable = playlist.IncludedCount > 1;
+            next.interactable = playlist.CanGoNext;
 
             shuffle.Set(playlist.Shuffle, playlist.Shuffle);
             repeat.Set(playlist.RepeatTrack, playlist.RepeatTrack);

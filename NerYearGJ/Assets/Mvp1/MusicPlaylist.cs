@@ -31,7 +31,8 @@ namespace NewYearHustle
         internal int TrackCount => tracks.Length;
         internal int IncludedCount { get; private set; }
         internal int CurrentTrack { get; private set; } = -1;
-        internal bool CanGoBack => IncludedCount > 1
+        internal bool CanGoNext => IncludedCount > (CurrentTrack >= 0 && included[CurrentTrack] ? 1 : 0);
+        internal bool CanGoBack => CanGoNext
             && (!Shuffle || history.Exists(index => included[index] && index != CurrentTrack));
 
         internal int CurrentNumber
@@ -188,9 +189,20 @@ namespace NewYearHustle
             Changed?.Invoke();
         }
 
+        internal void PlayTrack(int index)
+        {
+            if (!MusicEnabled)
+            {
+                MusicEnabled = true;
+                SaveFlag(EnabledPreference, true);
+            }
+
+            SelectNext(index);
+        }
+
         internal void Next()
         {
-            if (IncludedCount > 1)
+            if (CanGoNext)
                 Advance();
         }
 
@@ -218,9 +230,10 @@ namespace NewYearHustle
             }
         }
 
-        private void Advance()
+        private void Advance() => SelectNext(NextIndex());
+
+        private void SelectNext(int next)
         {
-            int next = NextIndex();
             if (Shuffle && CurrentTrack >= 0 && next >= 0 && next != CurrentTrack && included[CurrentTrack])
             {
                 if (history.Count >= tracks.Length)
@@ -287,7 +300,8 @@ namespace NewYearHustle
             UpdateLoop();
         }
 
-        private void UpdateLoop() => source.loop = CurrentTrack >= 0 && (RepeatTrack || IncludedCount == 1);
+        private void UpdateLoop() => source.loop = CurrentTrack >= 0
+            && (RepeatTrack || IncludedCount == 1 && included[CurrentTrack]);
 
         private static void SaveFlag(string key, bool value)
         {
