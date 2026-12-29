@@ -184,6 +184,13 @@ namespace NewYearHustle
 
             internal void TintHat(Color tint) => hat.color = tint;
 
+            internal void SetInteractable(bool interactable)
+            {
+                ClearHover();
+                foreach (Decoration prop in props)
+                    prop.Shape.raycastTarget = interactable;
+            }
+
             internal void ClearHover()
             {
                 if (hovered == null)

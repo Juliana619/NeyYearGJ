@@ -19,6 +19,7 @@ namespace NewYearHustle
         private const float TooltipWidth = 340;
         private const float TooltipHeight = 75;
         private const float InteractionDistance = 130;
+        private const string BossCallLine = "Надо ответить на звонок.";
 
         private static readonly Vector2 Doorstep = new Vector2(362, 777);
         private static readonly Vector2 Bedside = new Vector2(535, 759);
@@ -73,6 +74,7 @@ namespace NewYearHustle
         private readonly Action workMessage;
         private readonly GameAudio audio;
         private readonly GuideArrow introArrow;
+        private readonly Button pauseButton;
         private readonly GameObject skipIntroButton;
         private readonly Prop fridge;
         private readonly Prop bed;
@@ -107,7 +109,7 @@ namespace NewYearHustle
         private bool decorationSpeech;
 
         private const float ComputerGuideOffsetX = -64;
-        private enum IntroStep { None, Breakfast, Cat, Computer, MorningCall }
+        private enum IntroStep { None, Breakfast, Cat, Computer, MorningCall, BossCall }
         private Prop destination;
         private RoomAction? doing;
         private Vector2 feet;
@@ -139,6 +141,7 @@ namespace NewYearHustle
         }
 
         internal bool IsOpen => root.gameObject.activeSelf;
+        private bool CanInteract => IsOpen && (shift.Phase == ShiftPhase.Playing || intro == IntroStep.BossCall);
         internal bool AwaitingWorkMessage => intro is IntroStep.Breakfast or IntroStep.Cat;
         internal bool FinishingIntro => intro == IntroStep.Computer;
         internal float ComputerCallPan => Mathf.Clamp((ComputerSeat.x - feet.x) / 600, -0.75f, 0.75f);
@@ -154,6 +157,7 @@ namespace NewYearHustle
             artScale = new Vector2(viewSize.x / ArtWidth, viewSize.y / ArtHeight);
             root = DesktopUi.Box(desktop, "Room", 0, 0, viewSize.x, viewSize.y);
             ui.Panel(root, Color.black, input: true);
+            root.gameObject.AddComponent<RoomHotspot>().Initialize(null, TapRoom);
             fade = root.gameObject.AddComponent<CanvasGroup>();
             root.gameObject.AddComponent<RectMask2D>();
 
@@ -198,9 +202,9 @@ namespace NewYearHustle
             ui.Label(controls, "Keys", "WASD · Ходить   E · Действие", new Rect(10, 4, 210, 26),
                 14, TextColor);
 
-            var pauseButton = DesktopUi.Box(hud, "Pause", 254, 16, 113, 34);
-            ui.Button(pauseButton, Palette.People, pauseGame, out _, clickSound: false);
-            ui.Label(pauseButton, "Caption", "Пауза · Esc", new Rect(4, 2, 105, 30), 14, Palette.Ink, true,
+            var pause = DesktopUi.Box(hud, "Pause", 254, 16, 113, 34);
+            pauseButton = ui.Button(pause, Palette.People, pauseGame, out _, clickSound: false);
+            ui.Label(pause, "Caption", "Пауза · Esc", new Rect(4, 2, 105, 30), 14, Palette.Ink, true,
                 TextAlignmentOptions.Center);
 
             var status = DesktopUi.Box(hud, "Resources", viewSize.x - 353, 16, 337, 34);
@@ -384,7 +388,7 @@ namespace NewYearHustle
         private void ShowIntro(IntroStep step, string greeting = null)
         {
             intro = step;
-            skipIntroButton.SetActive(step != IntroStep.MorningCall);
+            skipIntroButton.SetActive(step is not (IntroStep.MorningCall or IntroStep.BossCall));
             var target = step switch
             {
                 IntroStep.Breakfast => fridge,
@@ -393,7 +397,7 @@ namespace NewYearHustle
             };
             RectTransform shape = target.Shape.rectTransform;
             float center = (shape.anchoredPosition.x + shape.rect.width / 2) * artScale.x;
-            if (step is IntroStep.Computer or IntroStep.MorningCall)
+            if (step is IntroStep.Computer or IntroStep.MorningCall or IntroStep.BossCall)
                 center += ComputerGuideOffsetX;
             introArrow.Show(new Vector2(center - GuideArrow.Width / 2, -shape.anchoredPosition.y * artScale.y - 44));
 
@@ -403,6 +407,39 @@ namespace NewYearHustle
                 Speak("Без настроения и работать не хочется... Котик, я знаю, ты хочешь, чтобы я тебя погладила!");
             else if (greeting != null)
                 Speak(greeting);
+        }
+
+        internal void WaitForBossCall()
+        {
+            if (doing == RoomAction.Computer)
+                return;
+
+            if (doing.HasValue)
+            {
+                doing = null;
+                ClearPresentation();
+                DisplayWalking(Vector2.zero, 0);
+            }
+
+            if (destination != computer)
+                destination = null;
+            SetBossCallInput(true);
+            ShowIntro(IntroStep.BossCall, BossCallLine);
+        }
+
+        private void SetBossCallInput(bool waiting)
+        {
+            foreach (Prop prop in props)
+                prop.Shape.raycastTarget = !waiting || prop == computer;
+            decorations.SetInteractable(!waiting);
+            pauseButton.targetGraphic.raycastTarget = !waiting;
+            pauseButton.interactable = !waiting;
+        }
+
+        private void TapRoom()
+        {
+            if (intro == IntroStep.BossCall && !doing.HasValue && destination != computer)
+                Speak(BossCallLine);
         }
 
         private Vector2 SpeechAnchorInHud()
@@ -427,7 +464,7 @@ namespace NewYearHustle
 
         private void InspectDecoration(string message)
         {
-            if (!IsOpen || doing.HasValue || shift.Phase != ShiftPhase.Playing)
+            if (!CanInteract || doing.HasValue || intro == IntroStep.BossCall)
                 return;
 
             destination = null;
@@ -453,6 +490,7 @@ namespace NewYearHustle
                 IntroStep.Breakfast => "Надо сначала поесть",
                 IntroStep.Cat => "Хочу гладить котика!",
                 IntroStep.MorningCall => "Сначала надо ответить на звонок.",
+                IntroStep.BossCall => BossCallLine,
                 _ => "Пора работать"
             });
             return false;
@@ -460,6 +498,8 @@ namespace NewYearHustle
 
         internal void Close()
         {
+            if (intro == IntroStep.BossCall)
+                SetBossCallInput(false);
             intro = IntroStep.None;
             introArrow.Hide();
             skipIntroButton.SetActive(false);
@@ -510,7 +550,7 @@ namespace NewYearHustle
 
         internal void Tick(float seconds)
         {
-            if (!IsOpen || shift.Phase != ShiftPhase.Playing)
+            if (!CanInteract)
                 return;
 
             clock += seconds;
@@ -564,7 +604,7 @@ namespace NewYearHustle
 
             if (speech.IsVisible)
                 speech.Follow(SpeechAnchorInHud());
-            if (doing.HasValue || destination?.Action == RoomAction.Computer)
+            if (doing.HasValue || destination == computer)
                 return;
 
             Prop focus = decorations.HasHover ? null : hovered ?? nearest;
@@ -596,6 +636,9 @@ namespace NewYearHustle
             float best = InteractionDistance * InteractionDistance;
             foreach (Prop prop in props)
             {
+                if (!prop.Shape.raycastTarget)
+                    continue;
+
                 float distance = (feet - prop.Approach).sqrMagnitude;
                 if (distance < best)
                 {
@@ -617,7 +660,7 @@ namespace NewYearHustle
 
         private void Select(Prop prop)
         {
-            if (!IsOpen || doing.HasValue || shift.Phase != ShiftPhase.Playing)
+            if (!CanInteract || doing.HasValue)
                 return;
 
             if (!CheckIntroAction(prop.Action))

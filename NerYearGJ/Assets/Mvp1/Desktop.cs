@@ -551,6 +551,13 @@ namespace NewYearHustle
             room.Close();
             HideRecoveryNotice();
             ClearTooltip();
+            if (BossCallRinging)
+            {
+                ShowBossIncoming();
+                Refresh();
+                return;
+            }
+
             if (workIntro == WorkIntroStep.MorningRoomCall)
             {
                 BeginMorningCallPopup();
@@ -638,7 +645,11 @@ namespace NewYearHustle
             shift.TickPlayTime(Time.unscaledDeltaTime);
             TickRecoveryNotice();
             if (TickBossCalls(Time.unscaledDeltaTime))
+            {
+                if (BossCallRinging && room.IsOpen)
+                    room.Tick(Time.deltaTime);
                 return;
+            }
 
             chat.UpdateBusy(Time.realtimeSinceStartupAsDouble);
             taskbar.TickNotifications();
@@ -665,10 +676,10 @@ namespace NewYearHustle
         {
             bool gameplay = menu.IsPlaying && !dayTitle.gameObject.activeSelf
                 && (shift.Phase == ShiftPhase.Playing || BossCallRinging);
-            bool callInRoom = workIntro == WorkIntroStep.MorningRoomCall;
+            bool callInRoom = workIntro == WorkIntroStep.MorningRoomCall || BossCallRinging && room.IsOpen;
             bool tutorialCall = workIntro is WorkIntroStep.IncomingCall or WorkIntroStep.MorningIncomingCall;
             bool ringing = BossCallActive ? BossCallRinging : callInRoom || tutorialCall || chat.HasIncomingCall;
-            audio.Tick(Time.unscaledDeltaTime, gameplay, ringing, callInRoom && !BossCallActive ? room.ComputerCallPan : 0);
+            audio.Tick(Time.unscaledDeltaTime, gameplay, ringing, callInRoom ? room.ComputerCallPan : 0);
             if (!DialogueInputReceived())
                 return;
 

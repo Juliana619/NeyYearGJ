@@ -96,6 +96,20 @@ namespace NewYearHustle
             bossLines = lines;
             bossLine = -1;
             bossSpeech.Hide();
+            if (room.IsOpen)
+            {
+                HideRecoveryNotice();
+                bossIncoming.gameObject.SetActive(false);
+                room.WaitForBossCall();
+            }
+            else
+            {
+                ShowBossIncoming();
+            }
+        }
+
+        private void ShowBossIncoming()
+        {
             bossIncoming.gameObject.SetActive(true);
             bossCallLayer.SetAsLastSibling();
             bossCallLayer.gameObject.SetActive(true);
@@ -103,7 +117,7 @@ namespace NewYearHustle
 
         private void AnswerBossCall()
         {
-            if (!BossCallRinging)
+            if (!BossCallRinging || room.IsOpen)
                 return;
 
             EventSystem.current?.SetSelectedGameObject(null);
