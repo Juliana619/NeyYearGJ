@@ -97,6 +97,7 @@ namespace NewYearHustle
                 postcardOnOpenDoor.raycastTarget = false;
                 var tinsel = AddProp(wall, 27, "WindowTinsel", new Rect(397, 79, 587, 56),
                     "Вроде добавляет новогодней атмосферы?", inspect);
+                tinsel.Shape.color = new Color32(143, 123, 180, 255);
                 var rain = AddProp(wall, 28, "PlantRain", new Rect(1002, 289, 187, 175),
                     "Ну, не ёлка, но уже что-то.", inspect);
                 // The bases of the foreground gifts sit below the bottom of the room.
