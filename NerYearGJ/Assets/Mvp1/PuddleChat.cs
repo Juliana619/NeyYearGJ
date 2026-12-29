@@ -385,10 +385,10 @@ namespace NewYearHustle
             Colleague contact = name switch
             {
                 "Лена" => new Colleague(name, "Менеджер проектов",
-                    "Веду заказы и слежу за сроками. Если клиент просит что-то странное, записываю дословно. Так потом легче свериться.", portrait),
+                    "Веду задачи и слежу за дедлайнами. Если они горят, то я тоже(", portrait),
                 "Саша" => new Colleague(name, "Менеджер по съёмкам и внешним заказам",
-                    "Организую съёмки и разбираюсь с реквизитом. Если не отвечаю, скорее всего, стою за камерой. Лучше пришли фото.", portrait),
-                BossName => new Colleague(name, "Руководитель", "Слежу за сроками заказов и премиями.", portrait),
+                    "Хочешь отправить голосовое? Лучше пришли фото.", portrait),
+                BossName => new Colleague(name, "Руководитель", "Введите информацию о себе.", portrait),
                 _ => new Colleague(name, role, about, portrait)
             };
             colleagues.Add(name, contact);
