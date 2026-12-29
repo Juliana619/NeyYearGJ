@@ -29,33 +29,33 @@ namespace NewYearHustle
         // Brim anchors measured from the top left of each character frame.
         private static readonly HatPose[] FrameHats =
         {
-            new HatPose(HatView.Profile, 83, 22, 113, -13),
-            new HatPose(HatView.Profile, 89, 22, 110, -13),
-            new HatPose(HatView.Front, 69, 21, 106),
-            new HatPose(HatView.Front, 64, 21, 104),
-            new HatPose(HatView.Back, 66, 23, 105),
-            new HatPose(HatView.Back, 67, 22, 105),
-            new HatPose(HatView.Profile, 76, 19, 110, -13, mirror: true),
-            new HatPose(HatView.Profile, 63, 19, 108, -13, mirror: true),
-            new HatPose(HatView.Profile, 85, 20, 116, -12),
-            new HatPose(HatView.Profile, 87, 20, 116, -12),
-            new HatPose(HatView.Front, 47, 29, 95, 47),
-            new HatPose(HatView.Front, 64, 21, 106)
+            new HatPose(HatView.Profile, 83, 27, 113, -13),
+            new HatPose(HatView.Profile, 89, 27, 110, -13),
+            new HatPose(HatView.Front, 69, 26, 106),
+            new HatPose(HatView.Front, 64, 26, 104),
+            new HatPose(HatView.Back, 66, 28, 105),
+            new HatPose(HatView.Back, 67, 27, 105),
+            new HatPose(HatView.Profile, 76, 24, 110, -13, mirror: true),
+            new HatPose(HatView.Profile, 63, 24, 108, -13, mirror: true),
+            new HatPose(HatView.Profile, 85, 25, 116, -12),
+            new HatPose(HatView.Profile, 87, 25, 116, -12),
+            new HatPose(HatView.Front, 47, 34, 95, 47),
+            new HatPose(HatView.Front, 64, 26, 106)
         };
 
-        private static readonly HatPose SidePassingHat = new HatPose(HatView.Profile, 141, 46, 219, -13);
+        private static readonly HatPose SidePassingHat = new HatPose(HatView.Profile, 141, 56, 219, -13);
 
         private static readonly HatPose[,] VerticalWalkHats =
         {
-            { new HatPose(HatView.Front, 107, 35, 151), new HatPose(HatView.Front, 103, 34, 150),
-                new HatPose(HatView.Front, 103, 35, 151) },
-            { new HatPose(HatView.Back, 105, 37, 151), new HatPose(HatView.Back, 101, 36, 151),
-                new HatPose(HatView.Back, 104, 37, 151) }
+            { new HatPose(HatView.Front, 107, 43, 151), new HatPose(HatView.Front, 103, 42, 150),
+                new HatPose(HatView.Front, 103, 43, 151) },
+            { new HatPose(HatView.Back, 105, 45, 151), new HatPose(HatView.Back, 101, 44, 151),
+                new HatPose(HatView.Back, 104, 45, 151) }
         };
 
         private sealed class RoomDecorations : IDisposable
         {
-            private const float HatScale = 0.5f;
+            private const float HatScale = 0.7f;
             private const float GarlandBeat = 0.62f;
             private static readonly Rect HatAtlasBounds = new Rect(0, 0, 2172, 724);
             private static readonly Rect[] HatFrames =
