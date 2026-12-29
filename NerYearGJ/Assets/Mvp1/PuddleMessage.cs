@@ -15,13 +15,13 @@ namespace NewYearHustle
         private readonly LayoutElement layout;
         private readonly TextMeshProUGUI authorName;
         private readonly TextMeshProUGUI contextLabel;
+        private readonly string context;
         private readonly TextMeshProUGUI body;
         private readonly float left;
         private readonly float width;
         private readonly List<ReplyButton> replies = new();
         private RectTransform attachment;
-        private Button saveButton;
-        private TextMeshProUGUI saveCaption;
+        private TextMeshProUGUI attachmentCaption;
         private TextMeshProUGUI linkCaption;
         private TextMeshProUGUI replyCost;
         private Action<int> onReply;
@@ -37,11 +37,14 @@ namespace NewYearHustle
 
         internal RectTransform LinkBounds { get; private set; }
         internal RectTransform FirstReplyBounds => replyCount > 0 ? replies[0].Bounds : null;
+        internal bool Read { get; private set; }
+        internal bool ReadNeedsReply => Read && replyCount > 0;
 
         internal PuddleMessage(DesktopUi ui, ScrollRect feed, string author, string context, string text,
             PortraitArt portrait = default, Action openProfile = null, bool outgoing = false)
         {
             this.ui = ui;
+            this.context = context;
             RectTransform row = DesktopUi.ListRow(feed, outgoing ? "OwnMessage" : "Message", 0);
             layout = row.GetComponent<LayoutElement>();
             float inset = outgoing ? 84 : 0;
@@ -84,6 +87,7 @@ namespace NewYearHustle
         {
             onReply = selected;
             replyCount = options.Length;
+            RefreshReadStatus();
             fullWidthReply = fullWidth && replyCount == 1;
             for (int i = 0; i < replyCount; i++)
             {
@@ -119,6 +123,21 @@ namespace NewYearHustle
             Layout();
         }
 
+        internal void SetRead(bool read)
+        {
+            if (Read == read)
+                return;
+
+            Read = read;
+            RefreshReadStatus();
+        }
+
+        private void RefreshReadStatus()
+        {
+            contextLabel.text = ReadNeedsReply ? $"{context} · Ждёт ответа" : context;
+            contextLabel.color = ReadNeedsReply ? Palette.Warning : Palette.Muted;
+        }
+
         internal void SetLink(string url, Action open)
         {
             const float padding = 8;
@@ -146,20 +165,16 @@ namespace NewYearHustle
             Layout();
         }
 
-        internal void SetAttachment(DesktopPicture picture, bool saved, Action save)
+        internal void SetAttachment(DesktopPicture picture, bool saved, Action open)
         {
             attachment = DesktopUi.Box(surface, "Attachment", left, 0, width, 86);
-            ui.Frame(attachment, Palette.Empty, inset: true);
+            ui.Button(attachment, Palette.Empty, open, out _);
             var thumbnail = ui.Picture(attachment, "Thumbnail", new Rect(6, 6, 131, 74));
             DesktopUi.SetPicture(thumbnail, picture);
             TruncateLine(ui.ReadingLabel(attachment, "Name", picture.Title, new Rect(148, 8, width - 157, 24),
                 15, Palette.Ink, true));
-
-            const float saveWidth = 183;
-            RectTransform button = DesktopUi.Box(attachment, "SavePicture", 148, 42, saveWidth, 34);
-            saveButton = ui.Button(button, Palette.People, save, out _, clickSound: false);
-            saveCaption = ui.ReadingLabel(button, "Caption", "", new Rect(4, 2, saveWidth - 8, 30),
-                14, Palette.Ink, alignment: TextAlignmentOptions.Center);
+            attachmentCaption = ui.ReadingLabel(attachment, "OpenCaption", "", new Rect(148, 42, width - 157, 28),
+                14, Palette.Muted);
             SetSaved(saved);
             Layout();
         }
@@ -176,8 +191,7 @@ namespace NewYearHustle
 
         internal void SetSaved(bool saved)
         {
-            saveButton.interactable = !saved;
-            saveCaption.text = saved ? "Сохранено" : "Сохранить в папку";
+            attachmentCaption.text = saved ? "Сохранено · Открыть" : "Открыть картинку";
         }
 
         internal void LayoutIfPending()

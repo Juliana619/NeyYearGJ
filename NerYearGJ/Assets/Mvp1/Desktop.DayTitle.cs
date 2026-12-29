@@ -48,6 +48,9 @@ namespace NewYearHustle
             taskbar.SetLauncher(false);
             EventSystem.current?.SetSelectedGameObject(null);
             startRoomTutorial = tutorial;
+            morningDesktop = !tutorial;
+            timeWithoutDelivery = 0;
+            helpReminderShown = false;
             dayTitleRemaining = DayTitleSeconds;
             dayTitleCaption.text = $"{shift.Day} декабря";
             dayTitle.gameObject.SetActive(true);

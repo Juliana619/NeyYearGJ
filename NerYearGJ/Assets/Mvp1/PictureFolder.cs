@@ -79,6 +79,21 @@ namespace NewYearHustle
             rows.Add(picture, face);
         }
 
+        internal void Reset()
+        {
+            foreach (var row in rows.Values)
+            {
+                row.gameObject.SetActive(false);
+                UnityEngine.Object.Destroy(row.gameObject);
+            }
+
+            rows.Clear();
+            selected = null;
+            list.StopMovement();
+            list.content.anchoredPosition = Vector2.zero;
+            Refresh();
+        }
+
         internal void Refresh()
         {
             foreach (DesktopPicture picture in pictures.Saved)
@@ -100,5 +115,67 @@ namespace NewYearHustle
             currentWallpaper.text = $"Текущий фон · {pictures.Wallpaper?.Title ?? "Зелёный"}";
         }
     }
-}
 
+    internal sealed class PictureViewer
+    {
+        private readonly DesktopPictures pictures;
+        private readonly RectTransform frame;
+        private readonly UnityEngine.UI.RawImage image;
+        private readonly UnityEngine.UI.Button saveButton;
+        private readonly TextMeshProUGUI saveCaption;
+        private DesktopPicture current;
+
+        internal PictureViewer(RectTransform workspace, DesktopUi ui, DesktopPictures pictures,
+            Action focus, Action close, Action<DesktopPicture> save)
+        {
+            this.pictures = pictures;
+            Window = new DesktopWindow(workspace, ui, "Просмотр картинки", new Rect(280, 20, 720, 580),
+                focus, close, drawIcon: title => DesktopTaskbar.DrawProgramIcon(ui, title, WindowId.Pictures, 8, 6));
+            frame = DesktopUi.Box(Window.Content, "PhotoFrame", 12, 45, 696, 464);
+            ui.Frame(frame, Palette.Pine, inset: true);
+            image = ui.Picture(frame, "Picture", Rect.zero);
+
+            var controls = DesktopUi.Box(Window.Content, "SavePicture", 484, 522, 224, 42);
+            saveButton = ui.Button(controls, Palette.People, () => save(current), out _, clickSound: false);
+            saveCaption = ui.ReadingLabel(controls, "Caption", "Сохранить картинку", new Rect(4, 3, 216, 36),
+                16, Palette.Ink, true, TextAlignmentOptions.Center);
+            Close();
+        }
+
+        internal DesktopWindow Window { get; }
+
+        internal void Open(DesktopPicture picture)
+        {
+            current = picture;
+            Window.SetTitle(picture.Title);
+            Texture2D texture = picture.GetTexture();
+            image.texture = texture;
+            image.enabled = texture != null;
+            if (texture != null)
+            {
+                Vector2 frameSize = frame.rect.size;
+                Vector2 available = frameSize - Vector2.one * 8;
+                float scale = Mathf.Min(available.x / texture.width, available.y / texture.height);
+                var size = new Vector2(texture.width, texture.height) * scale;
+                DesktopUi.Place(image.rectTransform, new Rect((frameSize - size) / 2, size));
+            }
+
+            Window.SetState(WindowState.Open);
+            Refresh();
+        }
+
+        internal void Refresh()
+        {
+            bool saved = pictures.IsSaved(current);
+            saveButton.interactable = current != null && !saved;
+            saveCaption.text = saved ? "Картинка сохранена" : "Сохранить картинку";
+        }
+
+        internal void Close()
+        {
+            Window.SetState(WindowState.Closed);
+            current = null;
+            image.texture = null;
+        }
+    }
+}

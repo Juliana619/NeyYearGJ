@@ -8,7 +8,7 @@ namespace NewYearHustle
 {
     internal sealed class PuddleChat
     {
-        private const double BusySeconds = 60;
+        private const double BusySeconds = 30;
         private const int WorkActionsBetweenPosts = 3;
         private const int BossReplyRequired = -1;
         private const string BossName = "Начальник";
@@ -95,10 +95,10 @@ namespace NewYearHustle
                 time.text = clock;
             }
 
-            internal void Render(bool selected, int unread, bool ringing)
+            internal void Render(bool selected, int unread, bool needsAttention)
             {
                 face.color = selected ? Palette.People : Palette.Paper;
-                bool showBadge = unread > 0 || ringing;
+                bool showBadge = unread > 0 || needsAttention;
                 badge.gameObject.SetActive(showBadge);
                 badge.color = unread > 0 ? Palette.Pine : Palette.Gold;
                 badgeLabel.color = unread > 0 ? Palette.White : Palette.Ink;
@@ -140,6 +140,7 @@ namespace NewYearHustle
         private readonly Action changed;
         private readonly DesktopPictures pictures;
         private readonly Action<DesktopPicture> pictureSaved;
+        private readonly Action<DesktopPicture> openPicture;
         private readonly Action downloadDoska;
         private readonly Action<int> hintGiven;
         private readonly Action<int> ingredientAccepted;
@@ -193,7 +194,7 @@ namespace NewYearHustle
         private readonly struct ContactStart
         {
             private readonly Colleague contact;
-            private readonly int messages;
+            private readonly bool[] readMessages;
             private readonly int unread;
             private readonly int order;
             private readonly double busyUntil;
@@ -203,7 +204,9 @@ namespace NewYearHustle
             internal ContactStart(Colleague contact)
             {
                 this.contact = contact;
-                messages = contact.Messages.Count;
+                readMessages = new bool[contact.Messages.Count];
+                for (int i = 0; i < readMessages.Length; i++)
+                    readMessages[i] = contact.Messages[i].Read;
                 unread = contact.Unread;
                 order = contact.Row.Bounds.GetSiblingIndex();
                 busyUntil = contact.BusyUntil;
@@ -215,11 +218,13 @@ namespace NewYearHustle
 
             internal void Restore()
             {
-                for (int i = contact.Messages.Count - 1; i >= messages; i--)
+                for (int i = contact.Messages.Count - 1; i >= readMessages.Length; i--)
                 {
                     contact.Messages[i].Remove();
                     contact.Messages.RemoveAt(i);
                 }
+                for (int i = 0; i < readMessages.Length; i++)
+                    contact.Messages[i].SetRead(readMessages[i]);
                 contact.Unread = unread;
                 contact.BusyUntil = busyUntil;
                 contact.ScrollToLatest = true;
@@ -230,7 +235,7 @@ namespace NewYearHustle
 
         internal PuddleChat(RectTransform content, DesktopUi ui, ColleaguePortraits portraits, GameAudio audio,
             ItemArt itemArt, Action changed, DesktopPictures pictures, Action<DesktopPicture> pictureSaved,
-            Action downloadDoska, Action<int> hintGiven, Action<int> ingredientAccepted, Action<bool> socialReply)
+            Action<DesktopPicture> openPicture, Action downloadDoska, Action<int> hintGiven, Action<int> ingredientAccepted, Action<bool> socialReply)
         {
             this.ui = ui;
             this.portraits = portraits;
@@ -239,6 +244,7 @@ namespace NewYearHustle
             this.changed = changed;
             this.pictures = pictures;
             this.pictureSaved = pictureSaved;
+            this.openPicture = openPicture;
             this.downloadDoska = downloadDoska;
             this.hintGiven = hintGiven;
             this.ingredientAccepted = ingredientAccepted;
@@ -643,7 +649,7 @@ namespace NewYearHustle
                 if (index == 0)
                     message.SetLink(DoskaDownloadUrl, downloadDoska);
                 if (entry.Picture != null)
-                    message.SetAttachment(entry.Picture, pictures.IsSaved(entry.Picture), () => SavePicture(entry.Picture));
+                    message.SetAttachment(entry.Picture, pictures.IsSaved(entry.Picture), () => openPicture(entry.Picture));
             }
 
             for (int i = 0; i < Week.Unlocks.Length; i++)
@@ -703,7 +709,9 @@ namespace NewYearHustle
             if (!overlay.activeSelf && selected.Unread > 0)
             {
                 selected.Unread = 0;
-                selected.Row.Render(true, 0, HasCall(selected));
+                foreach (PuddleMessage message in selected.Messages)
+                    message.SetRead(true);
+                RenderContactRow(selected);
             }
 
             RefreshFeed();
@@ -746,7 +754,7 @@ namespace NewYearHustle
             label.color = seconds == 0 ? available : busy;
         }
 
-        private void SavePicture(DesktopPicture picture)
+        internal void SavePicture(DesktopPicture picture)
         {
             if (!pictures.Save(picture))
                 return;
@@ -758,7 +766,6 @@ namespace NewYearHustle
             }
 
             pictureSaved(picture);
-            changed();
         }
 
         internal void TickReplyClock(float seconds) => replyClock += seconds;
@@ -902,7 +909,13 @@ namespace NewYearHustle
         private void RefreshContactList()
         {
             foreach (Colleague contact in colleagues.Values)
-                contact.Row.Render(contact == selected, contact.Unread, HasCall(contact));
+                RenderContactRow(contact);
+        }
+
+        private void RenderContactRow(Colleague contact)
+        {
+            bool needsAttention = HasCall(contact) || contact.Messages.Exists(message => message.ReadNeedsReply);
+            contact.Row.Render(contact == selected, contact.Unread, needsAttention);
         }
 
         private void RefreshHeader()
@@ -1092,7 +1105,7 @@ namespace NewYearHustle
 
         private void ShowNoMood(Colleague contact)
         {
-            AddMessage(contact, "Puddle", shift.Minute, "Для подсказки нужно настроение. Возьми перерыв.");
+            AddMessage(contact, "Puddle", shift.Minute, "Для подсказки нужно настроение. Попробуй погладить кота.");
             ReturnToConversation(contact);
         }
 

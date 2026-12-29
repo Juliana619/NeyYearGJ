@@ -526,7 +526,11 @@ namespace NewYearHustle
         private void OnTutorialHintGiven(int order)
         {
             if (workIntro != WorkIntroStep.ChooseHintTask || order != HintTutorialOrder)
+            {
+                if (workIntro == WorkIntroStep.None && shift.Mood == 0)
+                    ShowFatigueHint();
                 return;
+            }
 
             ClearWorkTutorial();
             tutorialCover.gameObject.SetActive(false);

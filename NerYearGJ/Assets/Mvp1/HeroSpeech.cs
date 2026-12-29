@@ -5,8 +5,11 @@ namespace NewYearHustle
 {
     internal sealed class HeroSpeech
     {
-        internal const string Tired = "Что-то я устала работать... Да и настроения нет...";
+        internal const string Tired = "Что-то я устала работать, пора сделать перерыв";
+        internal const string Exhausted = "Что-то я устала работать, да и настроения нет";
         private readonly RectTransform bounds;
+        private readonly RectTransform bubble;
+        private readonly float normalHeight;
         private readonly TextMeshProUGUI caption;
         private readonly GameObject advanceHint;
         private readonly Vector2 home;
@@ -19,6 +22,7 @@ namespace NewYearHustle
             bounds = DesktopUi.Box(parent, objectName ?? (speaker == null ? "HeroSpeech" : "LenaSpeech"),
                 place.x, place.y, place.width, place.height);
             home = bounds.anchoredPosition;
+            normalHeight = place.height;
             if (speaker != null)
             {
                 var portrait = new PuddlePortrait(ui, bounds, "SpeakerPortrait",
@@ -39,7 +43,7 @@ namespace NewYearHustle
                 }
             }
 
-            var bubble = DesktopUi.Box(bounds, "Bubble", 85, 0, place.width - 85, place.height);
+            bubble = DesktopUi.Box(bounds, "Bubble", 85, 0, place.width - 85, place.height);
             ui.Frame(bubble, Palette.Paper);
             var tail = DesktopUi.Box(bubble, "Tail", -12, place.height / 2 - 7, 14, 14);
             for (int step = 0; step < 4; step++)
@@ -61,16 +65,23 @@ namespace NewYearHustle
         internal void Show(string message, float seconds = 4, bool advanceOnTap = false, bool richText = false,
             Vector2 offset = default)
         {
-            bounds.anchoredPosition = home + offset;
+            bounds.gameObject.SetActive(true);
             caption.richText = richText;
             caption.text = message;
+            float padding = advanceOnTap ? 36 : 14;
+            float textHeight = caption.GetPreferredValues(message, caption.rectTransform.rect.width,
+                float.PositiveInfinity).y;
+            float height = Mathf.Max(normalHeight, Mathf.Ceil(textHeight) + padding + 4);
+            bounds.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
+            bounds.anchoredPosition = home + offset + Vector2.up * (height - normalHeight);
+            bubble.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
+            caption.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height - padding);
+            ((RectTransform)advanceHint.transform).anchoredPosition = new Vector2(13, 28 - height);
             advanceHint.SetActive(advanceOnTap);
-            caption.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,
-                bounds.rect.height - (advanceOnTap ? 36 : 14));
+
             shownFrame = Time.frameCount;
             hideAt = seconds > 0 ? Time.unscaledTime + seconds : float.PositiveInfinity;
             bounds.SetAsLastSibling();
-            bounds.gameObject.SetActive(true);
         }
 
         internal bool IsVisible => bounds.gameObject.activeSelf;

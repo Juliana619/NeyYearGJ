@@ -87,9 +87,6 @@ namespace NewYearHustle
         private const int BossLineMoodCost = 1;
         private const int AggressiveReplyLimit = 5;
         internal const int DeliveryMood = 2;
-        internal const int BreakMinutes = 25;
-        internal const int BreakEnergy = 12;
-        internal const int BreakMood = 10;
         internal const int GeneratorCount = 3;
         internal const string AfterWorkMergeHint = "Ой, на сегодня хватит!";
         internal const string IngredientOfferHint = "Кажется, там коллеги написали что-то важное, надо проверить.";
@@ -225,8 +222,6 @@ namespace NewYearHustle
         internal bool TodaysOrdersDone => DeliveredToday == OrdersToday;
         internal bool CanAdvanceDay => Phase == ShiftPhase.Playing && Day < Week.LastDay && TodaysOrdersDone;
 
-        internal bool CanSkipDayForTesting => Day < Week.LastDay && Phase is (ShiftPhase.Playing or ShiftPhase.Lost);
-
         internal bool HasPendingIngredientOffers
         {
             get
@@ -327,31 +322,6 @@ namespace NewYearHustle
 
             string result = OnPace ? "Смена завершена в целевое время." : "Смена завершена после цели по времени.";
             RecordPace();
-            return StartNextDay(result);
-        }
-
-        internal string SkipDayForTesting()
-        {
-            if (!CanSkipDayForTesting)
-                return "Следующая смена недоступна.";
-
-            // Close skipped orders so their prerequisites and the ending can still be tested.
-            for (int i = 0; i < OrderCount; i++)
-            {
-                if (!IsScheduled(i) || statuses[i] == OrderStatus.Delivered)
-                    continue;
-
-                statuses[i] = OrderStatus.Delivered;
-                deliveredItems[i] = OrderAt(i).Product;
-                Delivered++;
-            }
-
-            Phase = ShiftPhase.Playing;
-            return StartNextDay("Смена пропущена для тестирования.");
-        }
-
-        private string StartNextDay(string result)
-        {
             StartDay(Day + 1);
             OpenDueOrders();
             dayStart = new DayStart(this);
@@ -506,7 +476,7 @@ namespace NewYearHustle
                 return IngredientOfferHint;
 
             if (Energy == 0)
-                return "Энергия закончилась. Возьми перерыв.";
+                return "Энергия закончилась. Отдохни в комнате.";
 
             int slot = Array.IndexOf(board, Item.Empty);
             if (slot < 0)
@@ -581,7 +551,7 @@ namespace NewYearHustle
             else
             {
                 move = BoardMove.Exhausted;
-                return "Настроение и энергия закончились. Возьми перерыв.";
+                return "Настроение и энергия закончились. Отдохни в комнате.";
             }
 
             ResourceSpendingActions++;
@@ -657,22 +627,6 @@ namespace NewYearHustle
             board[slot] = Item.Empty;
             Occupied--;
             return "Предмет отправлен в корзину.";
-        }
-
-        internal string TakeBreak()
-        {
-            if (Phase != ShiftPhase.Playing)
-                return "Смена завершена.";
-
-            int energyRecovered = Math.Min(BreakEnergy, MaxEnergy - Energy);
-            int moodRecovered = Math.Min(BreakMood, MaxMood - Mood);
-            if (energyRecovered == 0 && moodRecovered == 0)
-                return "Энергия и настроение уже на максимуме.";
-
-            Energy += energyRecovered;
-            Mood += moodRecovered;
-            Advance(BreakMinutes);
-            return $"Перерыв занял {BreakMinutes} мин.";
         }
 
         internal (int Energy, int Mood) RoomRecovery(RoomActionInfo activity)

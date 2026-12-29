@@ -17,6 +17,9 @@ namespace NewYearHustle
         private const int PickerColumns = 3;
         private const int PickerTileWidth = 114;
         private const int PickerTileHeight = 109;
+        private const float HelpReminderSeconds = 120f;
+        private const string HelpReminder = "Хм, что-то не получается. Я ведь могу попросить подсказку у коллеги, " +
+            "который создал задачу в Puddle. Хорошо, что подсказки можно брать неограниченное количество раз :)";
         private const string PendingRepliesHint = "Я не могу завершить рабочий день, пока не отвечу на все сообщения =_=";
         private static readonly string[] GeneratorNames = { "Существа и растения", "Материалы", "Явления" };
 
@@ -38,6 +41,8 @@ namespace NewYearHustle
         private PuddleChat chat;
         private DesktopPictures pictures;
         private PictureFolder pictureFolder;
+        private PictureViewer pictureViewer;
+        private bool pictureViewerFocused;
         private UnityEngine.UI.RawImage wallpaper;
         private NasanaOrders nasana;
         private RoomView room;
@@ -49,6 +54,9 @@ namespace NewYearHustle
         private GuideArrow endWorkdayArrow;
         private bool escapeHeld;
         private bool unreadOrders;
+        private bool morningDesktop;
+        private bool helpReminderShown;
+        private float timeWithoutDelivery;
         private float revealResultsAt;
         private Shift shift = new Shift();
         private RectTransform root;
@@ -116,6 +124,7 @@ namespace NewYearHustle
             BuildOrders();
             BuildPuddle();
             BuildPictureFolder();
+            pictureViewer = new PictureViewer(workspace, ui, pictures, FocusPictureViewer, ClosePictureViewer, chat.SavePicture);
             BuildGeneratorHelp();
             BuildCatalog();
             BuildFeedback();
@@ -125,7 +134,7 @@ namespace NewYearHustle
             BuildTooltip();
             speech = new HeroSpeech(root, ui, new Rect(338, WorkHeight - 106, 484, 92));
             taskbar = new DesktopTaskbar(root, ui, ClickTaskbarTab, window => ChangeWindow(window, WindowState.Open),
-                () => Apply(shift.TakeBreak), MinimizeAll);
+                MinimizeAll);
             room = new RoomView(root, ui, audio, DoRoomAction, CloseRoom, PauseGame, NotifyWorkMessage, SkipIntro);
             BuildOverlay();
             BuildBossCalls();
@@ -135,8 +144,7 @@ namespace NewYearHustle
             bossGate.gameObject.SetActive(false);
             BuildMusicPlayer();
             BuildDayTitle();
-            menu = new GameMenu(root, ui, audio, StartShift, LeaveShift, QuitGame,
-                Debug.isDebugBuild ? SkipDayForTesting : null);
+            menu = new GameMenu(root, ui, audio, StartShift, LeaveShift, QuitGame);
             BuildWorkTutorial();
             ResetWindows();
             Refresh();
@@ -307,7 +315,7 @@ namespace NewYearHustle
             {
                 FocusWindow(WindowId.Puddle);
                 RefreshWithChat(feedback.text);
-            }, pictures, PictureSaved, DownloadDoska, OnTutorialHintGiven, ShowIngredientNotice, OnSocialReply);
+            }, pictures, PictureSaved, OpenPictureViewer, DownloadDoska, OnTutorialHintGiven, ShowIngredientNotice, OnSocialReply);
             chat.Reset();
         }
 
@@ -323,9 +331,36 @@ namespace NewYearHustle
             player = new MusicPlayer(content, ui, audio.Playlist, () => FocusWindow(WindowId.Player));
         }
 
+        private void OpenPictureViewer(DesktopPicture picture)
+        {
+            if (chat.WaitingForBossReply || BossCallActive || room.IsOpen)
+                return;
+
+            ClearHeldItem();
+            pictureViewer.Open(picture);
+            FocusPictureViewer();
+        }
+
+        private void FocusPictureViewer()
+        {
+            pictureViewerFocused = true;
+            pictureViewer.Window.Bounds.SetAsLastSibling();
+            ClearTooltip();
+            taskbar.SetLauncher(false);
+            RefreshWindows();
+        }
+
+        private void ClosePictureViewer()
+        {
+            pictureViewer.Close();
+            SelectFrontmostWindow();
+            RefreshWindows();
+        }
+
         private void PictureSaved(DesktopPicture picture)
         {
             pictureFolder.Refresh();
+            pictureViewer.Refresh();
             feedback.text = $"«{picture.Title}» теперь в папке «Картинки».";
             audio.Play(GameSound.PictureSaved);
         }
@@ -511,7 +546,7 @@ namespace NewYearHustle
                 Refresh();
             }
 
-            menu.ShowPause(shift.CanSkipDayForTesting);
+            menu.ShowPause();
         }
 
         private void LeaveShift()
@@ -573,6 +608,12 @@ namespace NewYearHustle
             room.Close();
             HideRecoveryNotice();
             ClearTooltip();
+            if (morningDesktop)
+            {
+                morningDesktop = false;
+                bool mail = chat.Unread > 0 || chat.HasIncomingCall || workIntro == WorkIntroStep.MorningRoomCall;
+                windows[(int)WindowId.Puddle].SetState(mail ? WindowState.Minimized : WindowState.Closed);
+            }
             if (BossCallRinging)
             {
                 ShowBossIncoming();
@@ -682,6 +723,7 @@ namespace NewYearHustle
             TickIngredientNotice();
             room.Tick(Time.deltaTime);
             TickWorkTutorial();
+            TickHelpReminder(Time.unscaledDeltaTime);
             nasana.TickFeedback();
             if (WindowIsOpen(WindowId.Orders) && !room.IsOpen)
                 nasana.TickArrivals();
@@ -693,6 +735,20 @@ namespace NewYearHustle
 
             if (hoveredSlot >= 0 && shift.ItemAt(hoveredSlot) != hoveredItem)
                 ClearTooltip();
+        }
+
+        private void TickHelpReminder(float seconds)
+        {
+            if (helpReminderShown || room.IsOpen || workIntro != WorkIntroStep.None || shift.Phase != ShiftPhase.Playing
+                || shift.DeliveredToday != 0 || chat.WaitingForBossReply)
+                return;
+
+            timeWithoutDelivery += seconds;
+            if (timeWithoutDelivery < HelpReminderSeconds || speech.IsVisible)
+                return;
+
+            helpReminderShown = true;
+            speech.Show(HelpReminder, seconds: 8);
         }
 
         private void LateUpdate()
@@ -777,6 +833,9 @@ namespace NewYearHustle
             ResetBossCalls();
             shift = new Shift();
             shift.Begin();
+            pictures.Reset();
+            pictureFolder.Reset();
+            DesktopUi.SetPicture(wallpaper, pictures.Wallpaper);
             speech.Hide();
             room.Close();
             revealResultsAt = 0;
@@ -810,7 +869,7 @@ namespace NewYearHustle
             ClearHeldItem();
             nasana.RestartDay(shift.Day);
             chat.RestartDay(shift);
-            ResetWindows();
+            ResetWindows(forMorning: true);
             BeginRoomMorning();
             RefreshWithChat($"Смена {shift.Day} декабря началась заново.");
         }
@@ -835,33 +894,16 @@ namespace NewYearHustle
             else if (CanEndWorkday)
             {
                 audio.Play(GameSound.EndWorkday);
-                EnterNextDay(shift.AdvanceDay);
+                EnterNextDay();
             }
         }
 
-        private void SkipDayForTesting()
+        private void EnterNextDay()
         {
-            if (!Debug.isDebugBuild || !shift.CanSkipDayForTesting)
-                return;
-
-            menu.BeginPlaying();
-            room.Close();
-            if (!doskaInstalled)
-                ResetWindows();
-            reviewingOrders = false;
-            revealResultsAt = 0;
-            EnterNextDay(shift.SkipDayForTesting);
-        }
-
-        private void EnterNextDay(Func<string> advance)
-        {
-            if (generatorHelp.IsOpen)
-                CloseGeneratorHelp();
-            endWorkdayArrow.Hide();
             ClearHeldItem();
             nasana.BeginDay();
-            ClearOrderNotices();
-            Apply(advance);
+            ResetWindows(forMorning: true);
+            Apply(shift.AdvanceDay);
             chat.RememberDayStart();
             BeginRoomMorning();
         }
@@ -879,7 +921,7 @@ namespace NewYearHustle
             RenderOverlay();
         }
 
-        private void ResetWindows(bool forTutorial = false)
+        private void ResetWindows(bool forTutorial = false, bool forMorning = false)
         {
             HideRecoveryNotice();
             ClearWorkTutorial();
@@ -888,6 +930,8 @@ namespace NewYearHustle
             SetDoskaInstalled(!forTutorial);
             generatorHelp.Reset(WindowState.Closed);
             catalogWindow.Reset(WindowState.Closed);
+            pictureViewer.Close();
+            pictureViewerFocused = false;
             shownItems = Array.Empty<Item>();
             for (int i = 0; i < windows.Length; i++)
             {
@@ -897,10 +941,10 @@ namespace NewYearHustle
                     WindowId.Pictures or WindowId.Player => WindowState.Closed,
                     _ => WindowState.Minimized
                 };
-                windows[i].Reset(forTutorial ? WindowState.Closed : startingState);
+                windows[i].Reset(forTutorial || forMorning ? WindowState.Closed : startingState);
             }
             taskbar.SetLauncher(false);
-            if (!forTutorial)
+            if (!forTutorial && !forMorning)
                 FocusWindow(WindowId.Board);
         }
 
@@ -911,6 +955,7 @@ namespace NewYearHustle
             if (chat.WaitingForBossReply && window != WindowId.Puddle)
                 return;
 
+            pictureViewerFocused = false;
             focusedWindow = window;
             windows[(int)window].Bounds.SetAsLastSibling();
             ClearTooltip();
@@ -934,6 +979,8 @@ namespace NewYearHustle
             ClearHeldItem();
             generatorHelp.SetState(WindowState.Closed);
             catalogWindow.SetState(WindowState.Closed);
+            pictureViewer.Close();
+            pictureViewerFocused = false;
             shownItems = Array.Empty<Item>();
             taskbar.SetLauncher(false);
             foreach (DesktopWindow window in windows)
@@ -1001,18 +1048,22 @@ namespace NewYearHustle
                     focusedWindow = (WindowId)i;
                 }
             }
+
+            pictureViewerFocused = pictureViewer.Window.IsOpen && pictureViewer.Window.Bounds.GetSiblingIndex() > highest;
         }
 
         private void RefreshWindows()
         {
+            WindowId? activeProgram = pictureViewerFocused ? null : focusedWindow;
             for (int i = 0; i < windows.Length; i++)
-                windows[i].SetFocused((WindowId)i == focusedWindow);
+                windows[i].SetFocused((WindowId)i == activeProgram);
+            pictureViewer.Window.SetFocused(pictureViewerFocused);
 
-            if (!room.IsOpen && focusedWindow == WindowId.Puddle && WindowIsOpen(WindowId.Puddle))
+            if (!room.IsOpen && activeProgram == WindowId.Puddle && WindowIsOpen(WindowId.Puddle))
                 chat.MarkSeen();
-            if (!room.IsOpen && focusedWindow == WindowId.Orders && WindowIsOpen(WindowId.Orders))
+            if (!room.IsOpen && activeProgram == WindowId.Orders && WindowIsOpen(WindowId.Orders))
                 unreadOrders = false;
-            taskbar.RenderTabs(windows, focusedWindow, chat.Unread, chat.HasIncomingCall, unreadOrders);
+            taskbar.RenderTabs(windows, activeProgram, chat.Unread, chat.HasIncomingCall, unreadOrders);
         }
 
         private void ClearHeldItem()
@@ -1039,7 +1090,7 @@ namespace NewYearHustle
             Apply(() => shift.Draw(generator));
             audio.Play(shift.Occupied > occupied ? GameSound.ItemDrawn : GameSound.Click);
             if (tired)
-                speech.Show(HeroSpeech.Tired);
+                ShowFatigueHint();
         }
 
         internal void ClickSlot(int slot)
@@ -1115,14 +1166,14 @@ namespace NewYearHustle
                 return;
             }
 
+            if (DropTouchesTrash(position))
+            {
+                DiscardItem(from);
+                return;
+            }
+
             if (HitsWindow(target, WindowId.Board))
             {
-                if (RectTransformUtility.RectangleContainsScreenPoint(trash, position))
-                {
-                    DiscardItem(from);
-                    return;
-                }
-
                 for (int i = 0; i < cells.Length; i++)
                 {
                     if (i == from || !RectTransformUtility.RectangleContainsScreenPoint(cells[i].Bounds, position))
@@ -1134,6 +1185,30 @@ namespace NewYearHustle
             }
 
             Refresh();
+        }
+
+        private bool DropTouchesTrash(Vector2 position)
+        {
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(root, position, null, out Vector2 local))
+                return false;
+
+            var carried = new Rect(local + ghost.rect.min, ghost.rect.size);
+            Vector2 basketMin = root.InverseTransformPoint(trash.TransformPoint(trash.rect.min));
+            Vector2 basketMax = root.InverseTransformPoint(trash.TransformPoint(trash.rect.max));
+            Vector2 near = Vector2.Max(carried.min, basketMin);
+            Vector2 far = Vector2.Min(carried.max, basketMax);
+            if (near.x >= far.x || near.y >= far.y)
+                return false;
+
+            // Check the part of the basket touched by the item, even if the pointer is outside it.
+            Vector2 overlap = (near + far) * 0.5f;
+            var hit = new PointerEventData(EventSystem.current)
+            {
+                position = RectTransformUtility.WorldToScreenPoint(null, root.TransformPoint(overlap))
+            };
+            var targets = new List<RaycastResult>();
+            EventSystem.current.RaycastAll(hit, targets);
+            return targets.Count > 0 && HitsWindow(targets[0].gameObject, WindowId.Board);
         }
 
         private bool FindOrderDrop(GameObject target, Vector2 position, out int order)
@@ -1183,8 +1258,11 @@ namespace NewYearHustle
             }
 
             if (move == BoardMove.Exhausted)
-                speech.Show(HeroSpeech.Tired);
+                ShowFatigueHint();
         }
+
+        private void ShowFatigueHint() =>
+            speech.Show(shift.Energy == 0 && shift.Mood == 0 ? HeroSpeech.Exhausted : HeroSpeech.Tired);
 
         private void SubmitItem(int slot, int order)
         {
@@ -1256,7 +1334,14 @@ namespace NewYearHustle
 
             RefreshWithChat(result);
             if (shift.Day == previousDay)
+            {
                 ShowRecoveryNotice(shift.Energy - previousEnergy, shift.Mood - previousMood);
+                bool spentLastResource = (previousEnergy > 0 && shift.Energy == 0)
+                    || (previousMood > 0 && shift.Mood == 0);
+                if (spentLastResource && !room.IsOpen && workIntro == WorkIntroStep.None && shift.Phase == ShiftPhase.Playing
+                    && !chat.WaitingForBossReply)
+                    ShowFatigueHint();
+            }
         }
 
         private void OnSocialReply(bool aggressive)

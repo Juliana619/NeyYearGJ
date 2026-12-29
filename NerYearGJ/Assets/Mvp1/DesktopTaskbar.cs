@@ -27,15 +27,13 @@ namespace NewYearHustle
         private const int TabWidth = 144;
         private const int TabGap = 6;
         private const int TabStart = 130;
-        private const int TabSpace = 450;
+        private const int TabSpace = 638;
         private const int PuddleIndex = (int)WindowId.Puddle;
         private const int OrdersIndex = (int)WindowId.Orders;
         private const int BadgeWidth = 18;
         private const int MeterSegments = 6;
-        private static readonly int[] CompactTabWidths = { 78, 82, 91, 99, 76 };
 
         private readonly RectTransform[] tabs = new RectTransform[ProgramCount];
-        private readonly RectTransform[] tabIcons = new RectTransform[ProgramCount];
         private readonly UnityEngine.UI.Image[] tabFaces = new UnityEngine.UI.Image[ProgramCount];
         private readonly TextMeshProUGUI[] tabLabels = new TextMeshProUGUI[ProgramCount];
         private readonly TextMeshProUGUI[] launcherLabels = new TextMeshProUGUI[ProgramCount];
@@ -58,7 +56,7 @@ namespace NewYearHustle
         private bool ordersFocused;
 
         internal DesktopTaskbar(RectTransform root, DesktopUi ui, Action<WindowId> selectTab,
-            Action<WindowId> openWindow, Action takeBreak, Action minimizeAll)
+            Action<WindowId> openWindow, Action minimizeAll)
         {
             float top = root.sizeDelta.y - Height;
             var bar = DesktopUi.Box(root, "Taskbar", 0, top, root.sizeDelta.x, Height);
@@ -74,7 +72,7 @@ namespace NewYearHustle
                 WindowId window = (WindowId)i;
                 var tab = DesktopUi.Box(bar, window.ToString(), TabStart + i * (TabWidth + TabGap), 12, TabWidth, 36);
                 ui.Button(tab, Palette.Empty, () => selectTab(window), out tabFaces[i]);
-                tabIcons[i] = DrawProgramIcon(ui, tab, window, 9, 9);
+                DrawProgramIcon(ui, tab, window, 9, 9);
                 tabLabels[i] = ui.DisplayLabel(tab, "Caption", TitleFor(window), new Rect(33, 3, 104, 30),
                     16, Palette.Ink, true);
                 tabLabels[i].enableAutoSizing = true;
@@ -92,15 +90,6 @@ namespace NewYearHustle
             puddleBadgeLabel.fontSizeMin = 8;
             puddleBadgeLabel.fontSizeMax = 12;
             unreadBadge.gameObject.SetActive(false);
-
-            var cheat = DesktopUi.Box(bar, "Break", 586, 10, 182, 40);
-            ui.Button(cheat, Palette.Gold, takeBreak, out _);
-            ui.DisplayLabel(cheat, "Caption", $"Перерыв · {Shift.BreakMinutes} мин", new Rect(10, 2, 162, 20), 15, Palette.Ink, true);
-            var breakCost = ui.DisplayLabel(cheat, "Cost", $"Энергия +{Shift.BreakEnergy} · Настроение +{Shift.BreakMood}",
-                new Rect(10, 21, 162, 15), 11, Palette.Ink);
-            breakCost.enableAutoSizing = true;
-            breakCost.fontSizeMin = 9;
-            breakCost.fontSizeMax = 11;
 
             var tray = DesktopUi.Box(bar, "Tray", 778, 9, 468, 42);
             ui.Frame(tray, Palette.Empty, inset: true);
@@ -265,7 +254,7 @@ namespace NewYearHustle
 
         internal void ClearOrdersFlash() => ordersAlertUntil = 0;
 
-        internal void RenderTabs(DesktopWindow[] windows, WindowId focusedWindow, int unread, bool hasCall, bool newOrders)
+        internal void RenderTabs(DesktopWindow[] windows, WindowId? focusedWindow, int unread, bool hasCall, bool newOrders)
         {
             ordersUnread = newOrders;
             ordersFocused = focusedWindow == WindowId.Orders && windows[OrdersIndex].IsOpen;
@@ -283,7 +272,6 @@ namespace NewYearHustle
                 count++;
 
             float tabWidth = Mathf.Min(TabWidth, (TabSpace + TabGap) / (float)Mathf.Max(1, count) - TabGap);
-            bool compact = count == ProgramCount;
             float nextTab = TabStart;
             for (int i = 0; i < windows.Length; i++)
             {
@@ -294,13 +282,10 @@ namespace NewYearHustle
                 tabs[i].gameObject.SetActive(visible);
                 if (visible)
                 {
-                    float width = compact ? CompactTabWidths[i] : tabWidth;
                     tabs[i].anchoredPosition = new Vector2(nextTab, -12);
-                    tabs[i].sizeDelta = new Vector2(width, 36);
-                    tabIcons[i].anchoredPosition = compact ? new Vector2(6, -10) : new Vector2(9, -9);
-                    tabIcons[i].localScale = compact ? new Vector3(15f / 18, 15f / 18, 1) : Vector3.one;
-                    float labelLeft = compact ? 25 : 33;
-                    float labelRight = width - 4;
+                    tabs[i].sizeDelta = new Vector2(tabWidth, 36);
+                    const float labelLeft = 33;
+                    float labelRight = tabWidth - 4;
                     if (i == PuddleIndex && unread > 0)
                     {
                         float badgeLeft = labelRight - BadgeWidth;
@@ -308,9 +293,8 @@ namespace NewYearHustle
                         labelRight = badgeLeft - 2;
                     }
 
-                    tabLabels[i].fontSizeMin = compact && i == PuddleIndex ? 11 : 12;
                     DesktopUi.Place(tabLabels[i].rectTransform, new Rect(labelLeft, 3, labelRight - labelLeft, 30));
-                    nextTab += width + TabGap;
+                    nextTab += tabWidth + TabGap;
                 }
 
                 tabFaces[i].color = active ? Palette.PineLight : notification ? Palette.Material : Palette.Empty;

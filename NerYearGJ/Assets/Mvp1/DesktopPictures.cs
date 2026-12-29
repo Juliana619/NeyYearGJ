@@ -65,6 +65,17 @@ namespace NewYearHustle
 
         internal bool IsSaved(DesktopPicture picture) => saved.Contains(picture);
 
+        internal void Reset()
+        {
+            foreach (DesktopPicture picture in Catalog)
+                PlayerPrefs.DeleteKey(SavedPrefix + picture.Key);
+
+            PlayerPrefs.DeleteKey(WallpaperPreference);
+            saved.Clear();
+            Wallpaper = null;
+            PlayerPrefs.Save();
+        }
+
         internal bool Save(DesktopPicture picture)
         {
             if (picture == null || IsSaved(picture))

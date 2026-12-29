@@ -57,6 +57,8 @@ namespace NewYearHustle
         {
             private const float HatScale = 0.7f;
             private const float GarlandBeat = 0.62f;
+            private const string GarlandLine = "Огонёчки-огонькииии *_*";
+            private const string SantaHeroLine = "Ура, скоро Новый год!";
             private static readonly Rect HatAtlasBounds = new Rect(0, 0, 2172, 724);
             private static readonly Rect[] HatFrames =
             {
@@ -75,7 +77,9 @@ namespace NewYearHustle
             private readonly RawImage garlandLights;
             private readonly Texture2D lightsA;
             private readonly Texture2D lightsB;
+            private readonly Texture2D garlandHitMask;
             private readonly RawImage hat;
+            private readonly Image santaHeroHit;
             private Decoration hovered;
             private int day;
             private bool fridgeOpen;
@@ -104,14 +108,31 @@ namespace NewYearHustle
                 var gifts = AddProp(scene, 29, "Gifts", new Rect(341, ArtHeight - 137, 486, 204),
                     "Друзья отправили гору подарков! Открою, как Новый год наступит!", inspect);
                 gifts.Shape.color = new Color32(177, 150, 203, 255);
-                props = new[] { postcard, tinsel, rain, gifts };
 
                 var garlandBounds = new Rect(979, 82, 693, 178);
-                garlandWire = AddTexture(wall, "GarlandWire", garlandBounds, Load("Holidays/GarlandWire"));
+                Texture2D wire = Load("Holidays/GarlandWire");
+                garlandWire = AddTexture(wall, "GarlandWire", garlandBounds, wire);
                 lightsA = Load("Holidays/GarlandLightsA");
                 lightsB = Load("Holidays/GarlandLightsB");
                 garlandLights = AddTexture(wall, "GarlandLights", garlandBounds, lightsA);
+                garlandHitMask = MakeGarlandHitMask(wire, lightsA, lightsB);
+                var garland = AddProp(wall, 30, "GarlandHotspot", garlandBounds, GarlandLine, inspect, garlandHitMask);
+                garland.Shape.color = Color.clear;
+                garland.Shape.canvasRenderer.cullTransparentMesh = false;
+                props = new[] { postcard, tinsel, rain, gifts, garland };
+
+                var body = DesktopUi.Box(player, "SantaHeroHotspot", 0, 0, 0, 0);
+                body.anchorMin = new Vector2(.19f, .05f);
+                body.anchorMax = new Vector2(.81f, .91f);
+                body.offsetMin = body.offsetMax = Vector2.zero;
+                santaHeroHit = body.gameObject.AddComponent<Image>();
+                santaHeroHit.color = Color.clear;
+                santaHeroHit.canvasRenderer.cullTransparentMesh = false;
+                body.gameObject.AddComponent<RoomHotspot>().Initialize(null, () => inspect(SantaHeroLine));
+
                 hat = AddTexture(player, "SantaHat", Rect.zero, Load("Holidays/SantaHats"));
+                hat.raycastTarget = true;
+                hat.gameObject.AddComponent<RoomHotspot>().Initialize(null, () => inspect(SantaHeroLine));
 
                 day = -1;
                 SetDay(0);
@@ -136,6 +157,7 @@ namespace NewYearHustle
                 garlandTime = 0;
                 garlandLights.texture = lightsA;
                 hat.gameObject.SetActive(date >= 31);
+                santaHeroHit.gameObject.SetActive(date >= 31);
             }
 
             internal void SetFridgeOpen(bool open)
@@ -189,6 +211,8 @@ namespace NewYearHustle
                 ClearHover();
                 foreach (Decoration prop in props)
                     prop.Shape.raycastTarget = interactable;
+                santaHeroHit.raycastTarget = interactable;
+                hat.raycastTarget = interactable;
             }
 
             internal void ClearHover()
@@ -200,10 +224,29 @@ namespace NewYearHustle
                 hovered = null;
             }
 
-            private Decoration AddProp(RectTransform parent, int firstDay, string name, Rect bounds, string line,
-                Action<string> inspect)
+            private static Texture2D MakeGarlandHitMask(Texture2D wire, Texture2D lightsA, Texture2D lightsB)
             {
-                Texture2D texture = Load("Holidays/" + name);
+                Color32[] pixels = wire.GetPixels32();
+                Color32[] first = lightsA.GetPixels32();
+                Color32[] second = lightsB.GetPixels32();
+                for (int i = 0; i < pixels.Length; i++)
+                    pixels[i].a = (byte)Mathf.Max(pixels[i].a, Mathf.Max(first[i].a, second[i].a));
+
+                var hitMask = new Texture2D(wire.width, wire.height, TextureFormat.RGBA32, false)
+                {
+                    name = "Garland hit mask",
+                    filterMode = FilterMode.Point,
+                    wrapMode = TextureWrapMode.Clamp
+                };
+                hitMask.SetPixels32(pixels);
+                hitMask.Apply();
+                return hitMask;
+            }
+
+            private Decoration AddProp(RectTransform parent, int firstDay, string name, Rect bounds, string line,
+                Action<string> inspect, Texture2D texture = null)
+            {
+                texture ??= Load("Holidays/" + name);
                 var rect = DesktopUi.Box(parent, name, bounds.x, bounds.y, bounds.width, bounds.height);
                 var image = rect.gameObject.AddComponent<Image>();
                 image.sprite = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height),
@@ -243,6 +286,7 @@ namespace NewYearHustle
                     UnityEngine.Object.Destroy(prop.Shape.sprite);
                     UnityEngine.Object.Destroy(prop.Highlight.texture);
                 }
+                UnityEngine.Object.Destroy(garlandHitMask);
             }
 
             private sealed class Decoration
