@@ -83,6 +83,9 @@ namespace NewYearHustle
         internal const int MergeMinutes = 15;
         internal const int MergeCost = 1;
         internal const int HintMoodCost = 1;
+        internal const int ReplyMinutes = 5;
+        private const int BossLineMoodCost = 1;
+        private const int AggressiveReplyLimit = 5;
         internal const int DeliveryMood = 2;
         internal const int BreakMinutes = 25;
         internal const int BreakEnergy = 12;
@@ -108,6 +111,7 @@ namespace NewYearHustle
         private readonly Item[] deliveredItems = new Item[OrderCount];
         private readonly bool[] unlockedIngredients = new bool[Week.Unlocks.Length];
         private DayStart dayStart;
+        private bool conductWarningIssued;
 
         private sealed class DayStart
         {
@@ -121,6 +125,11 @@ namespace NewYearHustle
             private readonly bool[] unlocked;
             private readonly int occupied;
             private readonly int delivered;
+            private readonly int onTimeDelivered;
+            private readonly int friendlyReplies;
+            private readonly int aggressiveReplies;
+            private readonly double playSeconds;
+            private readonly bool conductWarned;
 
             internal DayStart(Shift shift)
             {
@@ -135,6 +144,11 @@ namespace NewYearHustle
                 unlocked = (bool[])shift.unlockedIngredients.Clone();
                 occupied = shift.Occupied;
                 delivered = shift.Delivered;
+                onTimeDelivered = shift.OnTimeDelivered;
+                friendlyReplies = shift.FriendlyReplies;
+                aggressiveReplies = shift.AggressiveReplies;
+                playSeconds = shift.PlaySeconds;
+                conductWarned = shift.conductWarningIssued;
             }
 
             internal void Restore(Shift shift)
@@ -143,6 +157,11 @@ namespace NewYearHustle
                 shift.Phase = ShiftPhase.Playing;
                 shift.Occupied = occupied;
                 shift.Delivered = delivered;
+                shift.OnTimeDelivered = onTimeDelivered;
+                shift.FriendlyReplies = friendlyReplies;
+                shift.AggressiveReplies = aggressiveReplies;
+                shift.PlaySeconds = playSeconds;
+                shift.conductWarningIssued = conductWarned;
                 board.CopyTo(shift.board, 0);
                 statuses.CopyTo(shift.statuses, 0);
                 deadlines.CopyTo(shift.deadlines, 0);
@@ -184,6 +203,11 @@ namespace NewYearHustle
         internal bool CanRequestHint => Phase == ShiftPhase.Playing && Mood >= HintMoodCost;
         internal int Occupied { get; private set; }
         internal int Delivered { get; private set; }
+        internal int OnTimeDelivered { get; private set; }
+        internal int FriendlyReplies { get; private set; }
+        internal int AggressiveReplies { get; private set; }
+        internal int ColleagueReplies => FriendlyReplies + AggressiveReplies;
+        internal double PlaySeconds { get; private set; }
         internal int DeliveredToday { get; private set; }
         internal int OrdersToday { get; private set; }
         internal int Overdue { get; private set; }
@@ -196,6 +220,41 @@ namespace NewYearHustle
         internal Item DeliveredItemAt(int index) => deliveredItems[index];
         internal Item ItemAt(int index) => board[index];
         internal bool HasDiscovered(Item item) => discovered.Contains(item);
+
+        internal void TickPlayTime(float seconds)
+        {
+            if (Phase == ShiftPhase.Playing)
+                PlaySeconds += seconds;
+        }
+
+        internal string ReplyToColleague(bool aggressive)
+        {
+            if (Phase != ShiftPhase.Playing)
+                return "Смена завершена.";
+
+            if (aggressive)
+                AggressiveReplies++;
+            else
+                FriendlyReplies++;
+            Advance(ReplyMinutes);
+            return $"Ответ занял {ReplyMinutes} мин.";
+        }
+
+        internal bool TryIssueConductWarning()
+        {
+            if (conductWarningIssued || AggressiveReplies < AggressiveReplyLimit)
+                return false;
+
+            conductWarningIssued = true;
+            return true;
+        }
+
+        internal int SpendMoodOnBossLine()
+        {
+            int spent = Math.Min(BossLineMoodCost, Mood);
+            Mood -= spent;
+            return spent;
+        }
 
         internal bool CanDeliver(int index) =>
             Phase == ShiftPhase.Playing && statuses[index] is OrderStatus.Open or OrderStatus.Overdue;
@@ -493,6 +552,8 @@ namespace NewYearHustle
             statuses[orderIndex] = OrderStatus.Delivered;
             Delivered++;
             DeliveredToday++;
+            if (!late)
+                OnTimeDelivered++;
             Mood = Math.Min(MaxMood, Mood + DeliveryMood);
 
             if (Delivered == OrderCount)

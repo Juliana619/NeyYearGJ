@@ -14,9 +14,9 @@ namespace NewYearHustle
         private int shownFrame;
 
         internal HeroSpeech(RectTransform parent, DesktopUi ui, Rect place,
-            string speaker = null, PortraitArt art = default)
+            string speaker = null, PortraitArt art = default, string objectName = null)
         {
-            bounds = DesktopUi.Box(parent, speaker == null ? "HeroSpeech" : "LenaSpeech",
+            bounds = DesktopUi.Box(parent, objectName ?? (speaker == null ? "HeroSpeech" : "LenaSpeech"),
                 place.x, place.y, place.width, place.height);
             home = bounds.anchoredPosition;
             if (speaker != null)

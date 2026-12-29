@@ -127,6 +127,8 @@ namespace NewYearHustle
                 () => Apply(shift.TakeBreak), MinimizeAll);
             room = new RoomView(root, ui, audio, DoRoomAction, CloseRoom, PauseGame, NotifyWorkMessage, SkipIntro);
             BuildOverlay();
+            BuildBossCalls();
+            BuildVictoryResults();
             bossGate = DesktopUi.Box(root, "BossGate", 0, 0, Width, Height);
             ui.Panel(bossGate, Palette.Scrim, input: true);
             bossGate.gameObject.SetActive(false);
@@ -283,7 +285,7 @@ namespace NewYearHustle
             {
                 FocusWindow(WindowId.Puddle);
                 Refresh();
-            }, pictures, PictureSaved, DownloadDoska, OnTutorialHintGiven, ShowIngredientNotice);
+            }, pictures, PictureSaved, DownloadDoska, OnTutorialHintGiven, ShowIngredientNotice, OnSocialReply);
             chat.Reset();
         }
 
@@ -475,7 +477,8 @@ namespace NewYearHustle
 
         private void PauseGame()
         {
-            if (!menu.IsPlaying || chat.WaitingForBossReply || workIntro == WorkIntroStep.MorningIncomingCall)
+            if (!menu.IsPlaying || chat.WaitingForBossReply || workIntro == WorkIntroStep.MorningIncomingCall
+                || BossCallActive || victoryResults.gameObject.activeSelf)
                 return;
 
             ClearTooltip();
@@ -492,6 +495,7 @@ namespace NewYearHustle
         private void LeaveShift()
         {
             dayTitle.gameObject.SetActive(false);
+            ResetBossCalls();
             HideIngredientNotice();
             HideRecoveryNotice();
             ClearWorkTutorial();
@@ -631,13 +635,17 @@ namespace NewYearHustle
             if (!menu.IsPlaying || TickDayTitle())
                 return;
 
+            shift.TickPlayTime(Time.unscaledDeltaTime);
+            TickRecoveryNotice();
+            if (TickBossCalls(Time.unscaledDeltaTime))
+                return;
+
             chat.UpdateBusy(Time.realtimeSinceStartupAsDouble);
             taskbar.TickNotifications();
             speech.Tick();
             trashArrow.Tick();
             endWorkdayArrow.Tick();
             TickIngredientNotice();
-            TickRecoveryNotice();
             room.Tick(Time.deltaTime);
             TickWorkTutorial();
             nasana.TickFeedback();
@@ -655,13 +663,20 @@ namespace NewYearHustle
 
         private void LateUpdate()
         {
-            bool gameplay = menu.IsPlaying && shift.Phase == ShiftPhase.Playing && !dayTitle.gameObject.activeSelf;
+            bool gameplay = menu.IsPlaying && !dayTitle.gameObject.activeSelf
+                && (shift.Phase == ShiftPhase.Playing || BossCallRinging);
             bool callInRoom = workIntro == WorkIntroStep.MorningRoomCall;
             bool tutorialCall = workIntro is WorkIntroStep.IncomingCall or WorkIntroStep.MorningIncomingCall;
-            audio.Tick(Time.unscaledDeltaTime, gameplay, callInRoom || tutorialCall || chat.HasIncomingCall,
-                callInRoom ? room.ComputerCallPan : 0);
+            bool ringing = BossCallActive ? BossCallRinging : callInRoom || tutorialCall || chat.HasIncomingCall;
+            audio.Tick(Time.unscaledDeltaTime, gameplay, ringing, callInRoom && !BossCallActive ? room.ComputerCallPan : 0);
             if (!DialogueInputReceived())
                 return;
+
+            if (BossCallActive)
+            {
+                AdvanceBossDialogue();
+                return;
+            }
 
             room.DismissSpeechOnInput();
             speech.DismissOnInput();
@@ -725,6 +740,7 @@ namespace NewYearHustle
         private void StartShift()
         {
             menu.BeginPlaying();
+            ResetBossCalls();
             shift = new Shift();
             shift.Begin();
             speech.Hide();
@@ -752,6 +768,7 @@ namespace NewYearHustle
             if (!shift.RestartDay())
                 return;
 
+            ResetBossCalls();
             room.Close();
             speech.Hide();
             revealResultsAt = 0;
@@ -1174,6 +1191,12 @@ namespace NewYearHustle
                 ShowRecoveryNotice(shift.Energy - previousEnergy, shift.Mood - previousMood);
         }
 
+        private void OnSocialReply(bool aggressive)
+        {
+            FocusWindow(WindowId.Puddle);
+            Apply(() => shift.ReplyToColleague(aggressive));
+        }
+
         private void OpenBossGate()
         {
             room.Close();
@@ -1270,24 +1293,19 @@ namespace NewYearHustle
 
         private void RenderOverlay()
         {
-            bool shiftEnded = shift.Phase is ShiftPhase.Won or ShiftPhase.Lost;
-            overlay.gameObject.SetActive(shiftEnded && !chat.WaitingForBossReply && !reviewingOrders && revealResultsAt <= 0);
+            bool showLoss = shift.Phase == ShiftPhase.Lost && !chat.WaitingForBossReply && !reviewingOrders;
+            overlay.gameObject.SetActive(showLoss);
             overlayCompleted.gameObject.SetActive(shift.Delivered > 0);
-            switch (shift.Phase)
+            if (showLoss)
             {
-                case ShiftPhase.Won:
-                    overlayTitle.text = "Неделя закрыта";
-                    overlayMessage.text = $"Сдано {shift.Delivered} из {Shift.OrderCount} заказов. " +
-                        $"Смен в целевом темпе {shift.OnPaceDays} из {Week.DayCount}.";
-                    overlayButton.text = "Начать заново";
-                    break;
-                case ShiftPhase.Lost:
-                    overlayTitle.text = "Премия сгорела";
-                    overlayMessage.text = $"Три заказа просрочены. Кот останется без подарка...";
-                    overlayButton.text = "Начать день заново";
-                    break;
+                overlayTitle.text = "Премия сгорела";
+                overlayMessage.text = "Три заказа просрочены. Кот останется без подарка...";
+                overlayButton.text = "Начать день заново";
             }
+
+            RenderVictoryResults();
         }
+
         private void OnApplicationPause(bool paused)
         {
             if (paused)

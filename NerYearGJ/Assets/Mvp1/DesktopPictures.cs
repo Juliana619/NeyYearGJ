@@ -7,6 +7,11 @@ namespace NewYearHustle
     {
         internal static readonly DesktopPicture ShopWindow = new DesktopPicture("ShopWindow", "Вечерняя витрина");
         internal static readonly DesktopPicture SnowyYard = new DesktopPicture("SnowyYard", "Снежный двор");
+        internal static readonly DesktopPicture CottageSquare = new DesktopPicture("CottageSquare", "Ёлка в посёлке");
+        internal static readonly DesktopPicture MandarinsAndTea = new DesktopPicture("MandarinsAndTea", "Мандарины и чай");
+        internal static readonly DesktopPicture SecretSanta = new DesktopPicture("SecretSanta", "Подарок от тайного Санты");
+        internal static readonly DesktopPicture TinselCat = new DesktopPicture("TinselCat", "Котик в костюме");
+        internal static readonly DesktopPicture Bullfinch = new DesktopPicture("Bullfinch", "Снегирь");
 
         private Texture2D texture;
 
@@ -31,7 +36,11 @@ namespace NewYearHustle
     {
         private const string SavedPrefix = "NewYearHustle.SavedPicture.";
         private const string WallpaperPreference = "NewYearHustle.DesktopWallpaper";
-        private static readonly DesktopPicture[] Catalog = { DesktopPicture.ShopWindow, DesktopPicture.SnowyYard };
+        private static readonly DesktopPicture[] Catalog =
+        {
+            DesktopPicture.ShopWindow, DesktopPicture.SnowyYard, DesktopPicture.CottageSquare,
+            DesktopPicture.MandarinsAndTea, DesktopPicture.SecretSanta, DesktopPicture.TinselCat, DesktopPicture.Bullfinch
+        };
         private readonly List<DesktopPicture> saved = new List<DesktopPicture>();
 
         internal DesktopPictures()

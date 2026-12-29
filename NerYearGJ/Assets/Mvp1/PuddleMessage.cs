@@ -23,6 +23,7 @@ namespace NewYearHustle
         private Button saveButton;
         private TextMeshProUGUI saveCaption;
         private TextMeshProUGUI linkCaption;
+        private TextMeshProUGUI replyCost;
         private Action<int> onReply;
         private int replyCount;
         private bool fullWidthReply;
@@ -79,7 +80,7 @@ namespace NewYearHustle
             Layout();
         }
 
-        internal void SetReplies(string[] options, Action<int> selected, bool fullWidth = false)
+        internal void SetReplies(string[] options, Action<int> selected, bool fullWidth = false, int minutes = 0)
         {
             onReply = selected;
             replyCount = options.Length;
@@ -103,6 +104,17 @@ namespace NewYearHustle
 
             for (int i = replyCount; i < replies.Count; i++)
                 replies[i].Bounds.gameObject.SetActive(false);
+
+            if (minutes > 0 && replyCount > 0)
+            {
+                replyCost ??= ui.ReadingLabel(surface, "ReplyCost", "", Rect.zero, 13, Palette.Muted);
+                replyCost.text = $"Ответ займёт {minutes} игровых минут";
+                replyCost.gameObject.SetActive(true);
+            }
+            else if (replyCost != null)
+            {
+                replyCost.gameObject.SetActive(false);
+            }
 
             Layout();
         }
@@ -152,6 +164,16 @@ namespace NewYearHustle
             Layout();
         }
 
+        internal void SetReaction(Texture2D texture)
+        {
+            attachment = DesktopUi.Box(surface, "Reaction", left, 0, 40, 40);
+            float scale = 40f / Mathf.Max(texture.width, texture.height);
+            float width = texture.width * scale;
+            float height = texture.height * scale;
+            ui.Picture(attachment, "Icon", new Rect((40 - width) / 2, (40 - height) / 2, width, height)).texture = texture;
+            Layout();
+        }
+
         internal void SetSaved(bool saved)
         {
             saveButton.interactable = !saved;
@@ -174,7 +196,7 @@ namespace NewYearHustle
             authorName.rectTransform.sizeDelta = new Vector2(nameWidth, 25);
             DesktopUi.Place(contextLabel.rectTransform, new Rect(left + nameWidth + 9, 7, width - nameWidth - 9, 24));
 
-            float textHeight = Measure(body, width);
+            float textHeight = string.IsNullOrEmpty(body.text) ? 0 : Measure(body, width);
             DesktopUi.Place(body.rectTransform, new Rect(left, TextTop, width, textHeight));
             float bottom = TextTop + textHeight;
             if (LinkBounds != null)
@@ -191,6 +213,13 @@ namespace NewYearHustle
                 bottom += Gap;
                 attachment.anchoredPosition = new Vector2(left, -bottom);
                 bottom += attachment.sizeDelta.y;
+            }
+
+            if (replyCost != null && replyCost.gameObject.activeSelf)
+            {
+                bottom += Gap;
+                DesktopUi.Place(replyCost.rectTransform, new Rect(left, bottom, width, 18));
+                bottom += 18;
             }
 
             float columnWidth = fullWidthReply ? width : (width - Gap) / 2;

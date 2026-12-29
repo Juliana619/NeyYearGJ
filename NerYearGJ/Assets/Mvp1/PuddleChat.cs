@@ -21,21 +21,11 @@ namespace NewYearHustle
                 "Простите...")
         };
         private static readonly string[] CallButtons = { "Принять", "Отклонить" };
-        private static readonly (int Day, int Minute, string Author, string Subject, string Message, string[] Replies,
-            bool Call, DesktopPicture Picture)[] Agenda =
-        {
-            (25, 9 * 60 + 25, "Лена", "Старт смены",
-                "Привет! Тебя с сегодняшнего дня временно переводят на помощь к нам в отдел. " +
-                "У нас перед новым годом как обычно аврал. Работа не сложная, я думаю ты справишься, " +
-                "фантазия ведь хорошая? Скачай DOSka по ссылке:",
-                Array.Empty<string>(), false, null),
-            (26, 9 * 60 + 35, "Саша", "Фото витрины", "Фотограф уже пришёл. У фонарика пламя должно быть хорошо видно сквозь стекло.",
-                new[] { "Отмечу в задаче.", "Покажу на пробном кадре." }, false, DesktopPicture.ShopWindow),
-            (26, 10 * 60 + 15, "Лена", "Звонок", "Ты на связи? Фотографу нужен ориентир, когда мы покажем свечу.",
-                new[] { "Свечу покажем к сроку.", "Пришлю время в чате." }, true, null),
-            (26, 10 * 60 + 50, "Лена", "Снежный двор", "Наконец снег лёг. Сняла наш двор из окна, пока дорожку не расчистили.",
-                Array.Empty<string>(), false, DesktopPicture.SnowyYard),
-        };
+        private static readonly PuddleEntry[] Agenda = PuddleAgenda.Entries;
+        private static readonly string[] FriendlyReactions = { "Smile", "Hearts", "Bouquet", "Snowflake", "PartyPopper" };
+        private static readonly string[] AggressiveReactions = { "Crying", "Disappointed", "Angry", "BrokenHeart" };
+        private const float EarliestComplaintSeconds = 120;
+        private const float LatestComplaintSeconds = 300;
 
         private sealed class Colleague
         {
@@ -124,6 +114,8 @@ namespace NewYearHustle
             internal bool Ringing;
             internal bool Answered;
             internal bool Declined;
+            internal bool Reported;
+            internal double ReplyDue;
         }
 
         private sealed class HelpTask
@@ -149,6 +141,7 @@ namespace NewYearHustle
         private readonly Action downloadDoska;
         private readonly Action<int> hintGiven;
         private readonly Action<int> ingredientAccepted;
+        private readonly Action<bool> socialReply;
         private readonly Dictionary<string, Colleague> colleagues = new();
         private readonly Post[] posts = new Post[Agenda.Length];
         private readonly PuddleMessage[] ingredientPosts = new PuddleMessage[Week.Unlocks.Length];
@@ -178,6 +171,7 @@ namespace NewYearHustle
         private int arrived;
         private DayStart dayStart;
         private PuddleMessage bossReply;
+        private double replyClock;
 
         private sealed class DayStart
         {
@@ -185,7 +179,8 @@ namespace NewYearHustle
             internal Colleague Selected;
             internal PuddleMessage[] IngredientPosts;
             internal bool[] SecondHints;
-            internal (bool Ringing, bool Answered, bool Declined)[] Posts;
+            internal (bool Ringing, bool Answered, bool Declined, bool Reported, double ReplyDue)[] Posts;
+            internal double ReplyClock;
             internal readonly List<ContactStart> Contacts = new();
         }
 
@@ -232,7 +227,7 @@ namespace NewYearHustle
 
         internal PuddleChat(RectTransform content, DesktopUi ui, ColleaguePortraits portraits, GameAudio audio,
             ItemArt itemArt, Action changed, DesktopPictures pictures, Action<DesktopPicture> pictureSaved,
-            Action downloadDoska, Action<int> hintGiven, Action<int> ingredientAccepted)
+            Action downloadDoska, Action<int> hintGiven, Action<int> ingredientAccepted, Action<bool> socialReply)
         {
             this.ui = ui;
             this.portraits = portraits;
@@ -244,6 +239,7 @@ namespace NewYearHustle
             this.downloadDoska = downloadDoska;
             this.hintGiven = hintGiven;
             this.ingredientAccepted = ingredientAccepted;
+            this.socialReply = socialReply;
 
             foreach (var entry in Agenda)
                 GetColleague(entry.Author);
@@ -430,6 +426,7 @@ namespace NewYearHustle
             Array.Clear(posts, 0, posts.Length);
             Array.Clear(ingredientPosts, 0, ingredientPosts.Length);
             arrived = 0;
+            replyClock = 0;
             dayStart = null;
             bossReply = null;
             shift = null;
@@ -467,10 +464,14 @@ namespace NewYearHustle
                 Selected = selected,
                 IngredientPosts = (PuddleMessage[])ingredientPosts.Clone(),
                 SecondHints = Array.ConvertAll(tasks, task => task.UseSecondIngredient),
-                Posts = new (bool, bool, bool)[arrived]
+                Posts = new (bool, bool, bool, bool, double)[arrived],
+                ReplyClock = replyClock
             };
             for (int i = 0; i < arrived; i++)
-                dayStart.Posts[i] = (posts[i].Ringing, posts[i].Answered, posts[i].Declined);
+            {
+                Post post = posts[i];
+                dayStart.Posts[i] = (post.Ringing, post.Answered, post.Declined, post.Reported, post.ReplyDue);
+            }
             foreach (Colleague contact in colleagues.Values)
                 dayStart.Contacts.Add(new ContactStart(contact));
             dayStart.Contacts.Sort((left, right) => left.Order.CompareTo(right.Order));
@@ -490,14 +491,14 @@ namespace NewYearHustle
                 int index = i;
                 var entry = Agenda[i];
                 Post post = posts[i];
-                (post.Ringing, post.Answered, post.Declined) = dayStart.Posts[i];
+                (post.Ringing, post.Answered, post.Declined, post.Reported, post.ReplyDue) = dayStart.Posts[i];
                 post.View.SetText(post.Ringing || (entry.Call && post.Answered && post.Declined)
                     ? $"{post.Contact.Name} звонит." : entry.Message);
-                post.View.SetReplies(post.Answered ? Array.Empty<string>() : post.Ringing ? CallButtons : entry.Replies,
-                    response => Choose(index, response));
+                SetPostReplies(index);
             }
             Array.Clear(posts, dayStart.Arrived, posts.Length - dayStart.Arrived);
             arrived = dayStart.Arrived;
+            replyClock = dayStart.ReplyClock;
             dayStart.IngredientPosts.CopyTo(ingredientPosts, 0);
             for (int i = 0; i < ingredientPosts.Length; i++)
             {
@@ -592,9 +593,17 @@ namespace NewYearHustle
 
                 string text = entry.Call ? $"{contact.Name} звонит." : entry.Message;
                 PuddleMessage message = AddMessage(contact, contact.Name, entry.Minute, text, entry.Subject);
-                posts[index] = new Post { Contact = contact, View = message, Ringing = entry.Call };
+                posts[index] = new Post
+                {
+                    Contact = contact,
+                    View = message,
+                    Ringing = entry.Call,
+                    ReplyDue = entry.Social
+                        ? replyClock + UnityEngine.Random.Range(EarliestComplaintSeconds, LatestComplaintSeconds)
+                        : double.PositiveInfinity
+                };
                 contact.Unread++;
-                message.SetReplies(entry.Call ? CallButtons : entry.Replies, option => Choose(index, option));
+                SetPostReplies(index);
                 if (index == 0)
                     message.SetLink(DoskaDownloadUrl, downloadDoska);
                 if (entry.Picture != null)
@@ -705,13 +714,42 @@ namespace NewYearHustle
             changed();
         }
 
+        internal void TickReplyClock(float seconds) => replyClock += seconds;
+
+        internal bool TakeUnansweredComplaint()
+        {
+            bool reported = false;
+            for (int i = 0; i < arrived; i++)
+            {
+                Post post = posts[i];
+                if (post.Answered || post.Reported || replyClock < post.ReplyDue)
+                    continue;
+
+                post.Reported = true;
+                reported = true;
+            }
+
+            return reported;
+        }
+
+        private void SetPostReplies(int index)
+        {
+            Post post = posts[index];
+            PuddleEntry entry = Agenda[index];
+            string[] replies = post.Answered ? Array.Empty<string>() : post.Ringing ? CallButtons : entry.Replies;
+            post.View.SetReplies(replies, option => Choose(index, option), minutes: entry.Social ? Shift.ReplyMinutes : 0);
+        }
+
         private void Choose(int index, int option)
         {
             Post post = posts[index];
-            if (post.Answered || post.Contact != selected)
+            if (post == null || post.Answered || post.Contact != selected || WaitingForBossReply)
                 return;
 
             var entry = Agenda[index];
+            if (entry.Social && shift.Phase != ShiftPhase.Playing)
+                return;
+
             if (post.Ringing)
             {
                 post.Ringing = false;
@@ -719,7 +757,7 @@ namespace NewYearHustle
                 {
                     selected.ScrollToLatest |= AtLatestMessage(selected.Feed);
                     post.View.SetText(entry.Message);
-                    post.View.SetReplies(entry.Replies, response => Choose(index, response));
+                    SetPostReplies(index);
                     if (selected.Messages[selected.Messages.Count - 1] == post.View)
                         selected.Row.SetPreview(entry.Message, Shift.Clock(entry.Minute));
                     RefreshContactList();
@@ -734,22 +772,37 @@ namespace NewYearHustle
             }
 
             if (option >= 0 && option < entry.Replies.Length)
-                Reply(post, entry.Replies[option]);
+                Reply(post, entry.Replies[option], entry.Social, option == entry.AggressiveReply);
         }
 
-        private void Reply(Post post, string text)
+        private void Reply(Post post, string text, bool social = false, bool aggressive = false)
         {
             post.Answered = true;
             post.View.SetReplies(Array.Empty<string>(), null);
             AddOwnMessage(post.Contact, text);
+            if (social)
+                AddReaction(post.Contact, aggressive);
+
             post.Contact.ScrollToLatest = true;
             RefreshContactList();
             RefreshFeed();
-            changed();
+            if (social)
+                socialReply(aggressive);
+            else
+                changed();
+        }
+
+        private void AddReaction(Colleague contact, bool aggressive)
+        {
+            string[] choices = aggressive ? AggressiveReactions : FriendlyReactions;
+            string name = choices[UnityEngine.Random.Range(0, choices.Length)];
+            var image = Resources.Load<Texture2D>($"Reactions/{name}");
+            if (image != null)
+                AddMessage(contact, contact.Name, shift.Minute, "", preview: "Реакция").SetReaction(image);
         }
 
         private PuddleMessage AddMessage(Colleague contact, string author, int minute, string text,
-            string subject = null, bool outgoing = false)
+            string subject = null, bool outgoing = false, string preview = null)
         {
             contact.ScrollToLatest |= AtLatestMessage(contact.Feed);
             string clock = Shift.Clock(minute);
@@ -757,7 +810,7 @@ namespace NewYearHustle
             var message = new PuddleMessage(ui, contact.Feed, author, context, text, contact.Portrait,
                 author == contact.Name ? () => OpenProfile(contact) : null, outgoing);
             contact.Messages.Add(message);
-            contact.Row.SetPreview(outgoing ? $"Ты · {text}" : text, clock);
+            contact.Row.SetPreview(preview ?? (outgoing ? $"Ты · {text}" : text), clock);
             contact.Row.Bounds.SetAsFirstSibling();
             return message;
         }

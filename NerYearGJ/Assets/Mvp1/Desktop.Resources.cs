@@ -1,5 +1,6 @@
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace NewYearHustle
 {
@@ -12,6 +13,8 @@ namespace NewYearHustle
 
         private RectTransform recoveryNotice;
         private CanvasGroup recoveryNoticeVisibility;
+        private Image recoveryNoticeFace;
+        private TextMeshProUGUI recoveryNoticeTitle;
         private TextMeshProUGUI recoveryNoticeAmount;
         private Vector2 recoveryNoticePosition;
         private float recoveryNoticeStarted;
@@ -19,11 +22,12 @@ namespace NewYearHustle
         private void BuildRecoveryNotice()
         {
             recoveryNotice = DesktopUi.Box(root, "RecoveryNotice", 0, 0, RecoveryNoticeWidth, 56);
-            ui.Frame(recoveryNotice, Palette.People);
+            recoveryNoticeFace = ui.Frame(recoveryNotice, Palette.People);
             recoveryNoticeVisibility = recoveryNotice.gameObject.AddComponent<CanvasGroup>();
             recoveryNoticeVisibility.blocksRaycasts = false;
             recoveryNoticeVisibility.interactable = false;
-            ui.ReadingLabel(recoveryNotice, "Title", "Восстановлено", new Rect(12, 4, RecoveryNoticeWidth - 24, 23),
+            recoveryNoticeTitle = ui.ReadingLabel(recoveryNotice, "Title", "Восстановлено",
+                new Rect(12, 4, RecoveryNoticeWidth - 24, 23),
                 17, Palette.Ink, true);
             recoveryNoticeAmount = ui.ReadingLabel(recoveryNotice, "Amount", "",
                 new Rect(12, 26, RecoveryNoticeWidth - 24, 23), 16, Palette.Ink);
@@ -39,7 +43,14 @@ namespace NewYearHustle
             if (mood > 0)
                 amount += (energy > 0 ? " · " : "") + $"Настроение +{mood}";
 
+            ShowResourceNotice("Восстановлено", amount, Palette.People);
+        }
+
+        private void ShowResourceNotice(string title, string amount, Color color)
+        {
+            recoveryNoticeTitle.text = title;
             recoveryNoticeAmount.text = amount;
+            recoveryNoticeFace.color = color;
             float top = room.IsOpen ? 62 : WorkHeight - 68;
             recoveryNoticePosition = new Vector2(Width - RecoveryNoticeWidth - 24, -top);
             recoveryNoticeStarted = Time.unscaledTime;
